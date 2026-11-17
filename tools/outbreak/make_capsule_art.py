@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Writes the sealed Pokemon capsule art into resourcepack/: one lab tank per find tier, and the item model overrides that show it.
 
-A sealed capsule (still at risk in a dive) is Cobblemon's ball for its tier with custom model data 9201..9205
-(outbreak/CapsuleLook.modelId). This pack draws those as a steel-capped glass tank of tier-coloured fluid with only an anonymous
-dark shape inside. It is our own art, drawn here from shapes: no Pokemon is depicted. Once a capsule is safe it becomes
+A sealed capsule (still at risk in a dive) is shown to a client as a vanilla netherite scrap with custom model data 9201..9205
+(outbreak/CapsuleLook.modelId; the server-side item is a Polymer item, mc/polymer/PolymerCapsules, or the scrap itself without
+Polymer). This pack draws those as a steel-capped glass tank of tier-coloured fluid with only an anonymous dark shape inside. It is our own art, drawn here from shapes: no Pokemon is depicted. Once a capsule is safe it becomes
 Cobblemon's pokemon_model item, which each player's Cobblemon draws itself, so no Pokemon art is ever shipped.
 
 Usage: python3 make_capsule_art.py <resourcepack dir>
@@ -13,13 +13,16 @@ import json, os, sys
 from PIL import Image, ImageDraw, ImageFilter
 
 S = 64
-# tier -> (model id, the ball item it rides on, fluid top colour, fluid bottom colour). Keep in step with outbreak/CapsuleLook.
+# The vanilla item a client sees (Capsules.STAND_IN). Inert, and no other pack of ours overrides it: AscensionLib takes amethyst_shard,
+# echo_shard, ender_eye and others, and the chest models take popped_chorus_fruit.
+STAND_IN = "netherite_scrap"
+# tier -> (model id, fluid top colour, fluid bottom colour). Keep in step with outbreak/CapsuleLook.
 TIERS = [
-    ("standard", 9201, "poke_ball", (196, 226, 240), (140, 186, 214)),
-    ("starter", 9202, "great_ball", (140, 232, 140), (64, 164, 86)),
-    ("pseudo", 9203, "ultra_ball", (255, 182, 104), (214, 108, 48)),
-    ("legendary", 9204, "master_ball", (246, 222, 150), (204, 162, 72)),
-    ("mythical", 9205, "cherish_ball", (255, 164, 216), (148, 140, 255)),
+    ("standard", 9201, (196, 226, 240), (140, 186, 214)),
+    ("starter", 9202, (140, 232, 140), (64, 164, 86)),
+    ("pseudo", 9203, (255, 182, 104), (214, 108, 48)),
+    ("legendary", 9204, (246, 222, 150), (204, 162, 72)),
+    ("mythical", 9205, (255, 164, 216), (148, 140, 255)),
 ]
 OUTLINE = (24, 26, 34, 255)
 
@@ -92,16 +95,16 @@ def write_json(path, data):
 
 
 def main(pack):
-    overrides = [{"predicate": {"custom_model_data": mid}, "model": f"ascensiondungeons:item/capsule/{name}"} for name, mid, _, _, _ in TIERS]
-    for name, mid, ball, top, bottom in TIERS:
+    overrides = [{"predicate": {"custom_model_data": mid}, "model": f"ascensiondungeons:item/capsule/{name}"} for name, mid, _, _ in TIERS]
+    for name, mid, top, bottom in TIERS:
         tex = os.path.join(pack, "assets/ascensiondungeons/textures/item/capsule", name + ".png")
         os.makedirs(os.path.dirname(tex), exist_ok=True)
         tank(top, bottom).save(tex)
         write_json(os.path.join(pack, "assets/ascensiondungeons/models/item/capsule", name + ".json"),
                    {"parent": "minecraft:item/generated", "textures": {"layer0": f"ascensiondungeons:item/capsule/{name}"}})
-        # Cobblemon's own model for the ball, unchanged, plus the tank for the capsule numbers (all five, so any ball works).
-        write_json(os.path.join(pack, "assets/cobblemon/models/item", ball + ".json"),
-                   {"parent": "minecraft:item/generated", "textures": {"layer0": f"cobblemon:item/poke_balls/{ball}"}, "overrides": overrides})
+    # The stand-in's own model, unchanged, plus the tanks for the capsule numbers.
+    write_json(os.path.join(pack, f"assets/minecraft/models/item/{STAND_IN}.json"),
+               {"parent": "minecraft:item/generated", "textures": {"layer0": f"minecraft:item/{STAND_IN}"}, "overrides": overrides})
     print("wrote", len(TIERS), "capsule tanks into", pack)
 
 

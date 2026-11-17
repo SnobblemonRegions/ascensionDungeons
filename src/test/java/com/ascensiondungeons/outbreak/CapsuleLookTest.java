@@ -22,6 +22,11 @@ class CapsuleLookTest {
         Set<Integer> models = new HashSet<>();
         for (Tier t : Tier.values()) models.add(CapsuleLook.modelId(t));
         assertEquals(Tier.values().length, models.size(), "each tier has its own tank");
+        Set<String> ids = new HashSet<>();
+        for (Tier t : Tier.values()) ids.add(CapsuleLook.itemPath(t));
+        assertEquals(Tier.values().length, ids.size(), "each tier has its own item id");
+        assertEquals("capsule_pseudo", CapsuleLook.itemPath(Tier.PSEUDO));
+        assertTrue(ids.stream().allMatch(p -> p.matches("[a-z0-9_]+")), "a valid resource path: " + ids);
     }
 
     /** The point of the design: a find tier never wears an Ascension rarity's colour, so the two kinds of rare can't be confused. */

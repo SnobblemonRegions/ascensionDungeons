@@ -5,10 +5,10 @@ import com.ascensiondungeons.outbreak.CapsuleLook;
 import com.ascensiondungeons.outbreak.PokemonFinds;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -16,7 +16,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
@@ -63,6 +62,12 @@ public final class Capsules {
 
     public static volatile Releaser releaser;
 
+    /** What a client sees of a sealed capsule, and what one is without Polymer. Inert, and not overridden by any other pack of ours. */
+    public static final Item STAND_IN = Items.NETHERITE_SCRAP;
+
+    /** The sealed capsule's own item for each tier, when Polymer is installed (set at start-up); null without it. */
+    public static volatile Map<PokemonFinds.Tier, Item> sealedItems;
+
     /** Capsules released since the server started, by id: a recap counts one already opened as kept. */
     static final java.util.Set<String> RELEASED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -96,7 +101,7 @@ public final class Capsules {
             for (Type t : info.types()) { CompoundTag c = new CompoundTag(); c.putString("name", t.name()); c.putInt("colour", t.colour()); types.add(c); }
             tag.put("types", types);
         }
-        ItemStack stack = new ItemStack(ball(find.tier()));
+        ItemStack stack = new ItemStack(sealedItem(find.tier()));
         CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> root.put(TAG, tag));
         stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(CapsuleLook.modelId(find.tier())));
         stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
@@ -237,16 +242,14 @@ public final class Capsules {
         return InteractionResult.SUCCESS;
     }
 
-    private static Item ball(PokemonFinds.Tier tier) {
-        String id = switch (tier) {
-            case STANDARD -> "cobblemon:poke_ball";
-            case STARTER -> "cobblemon:great_ball";
-            case PSEUDO -> "cobblemon:ultra_ball";
-            case LEGENDARY -> "cobblemon:master_ball";
-            case MYTHICAL -> "cobblemon:cherish_ball";
-        };
-        ResourceLocation rl = ResourceLocation.parse(id);
-        return BuiltInRegistries.ITEM.containsKey(rl) ? BuiltInRegistries.ITEM.get(rl) : Items.ENDER_EYE;
+    /**
+     * The item a sealed capsule is: its tier's own Polymer item when Polymer is installed, otherwise the vanilla stand-in that a
+     * client sees either way. Both carry the tier's custom model number, so the pack draws the same tank.
+     */
+    static Item sealedItem(PokemonFinds.Tier tier) {
+        Map<PokemonFinds.Tier, Item> own = sealedItems;
+        Item item = own == null ? null : own.get(tier);
+        return item != null ? item : STAND_IN;
     }
 
     /** "mrmime" -> "Mrmime": only for messages when Cobblemon could not name the species. */

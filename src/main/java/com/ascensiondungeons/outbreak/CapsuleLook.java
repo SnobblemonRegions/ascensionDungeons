@@ -30,6 +30,9 @@ public final class CapsuleLook {
 
     public static int modelId(PokemonFinds.Tier tier) { return MODEL_BASE + tier.ordinal(); }
 
+    /** The path of a sealed capsule's own item id for a tier: {@code ascensiondungeons:capsule_pseudo}. */
+    public static String itemPath(PokemonFinds.Tier tier) { return "capsule_" + tier.name().toLowerCase(Locale.ROOT); }
+
     public static String stars(PokemonFinds.Tier tier) { return "★".repeat(tier.ordinal() + 1); }
 
     /** Legendary and Mythical names are bold and coloured letter by letter. */

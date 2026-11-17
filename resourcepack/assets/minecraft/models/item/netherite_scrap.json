@@ -1,7 +1,7 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "cobblemon:item/poke_balls/cherish_ball"
+    "layer0": "minecraft:item/netherite_scrap"
   },
   "overrides": [
     {

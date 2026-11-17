@@ -36,6 +36,10 @@ dependencies {
         logger.warn("CobbleRaids jar not found at ${cobbleRaidsJar}; com.cobbleraids.api.encounter.* will not compile. Pass -PcobbleRaidsJar=<path>.")
     }
     modImplementation include('xyz.nucleoid:fantasy:0.6.4+1.21')
+    // Soft dependency: the sealed capsule's own item ids are Polymer virtual items, registered only when Polymer is installed.
+    // Pass -PwithPolymer to have the dev server load Polymer too (the default dev run exercises the no-Polymer fallback).
+    modCompileOnly 'eu.pb4:polymer-core:0.9.19+1.21.1'
+    if (project.hasProperty('withPolymer')) modLocalRuntime 'eu.pb4:polymer-bundled:0.9.19+1.21.1'
 }
 dependencies {
     testImplementation platform('org.junit:junit-bom:5.11.4')

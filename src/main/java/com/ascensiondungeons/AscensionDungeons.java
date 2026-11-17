@@ -42,6 +42,12 @@ public final class AscensionDungeons implements ModInitializer {
         net.minecraft.core.Registry.register(net.minecraft.core.registries.BuiltInRegistries.CHUNK_GENERATOR,
                 net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ascensiondungeons", "authored"),
                 com.ascensiondungeons.mc.AuthoredChunkGenerator.CODEC);
+        // The sealed capsule's own item ids, as Polymer virtual items (clients see a stand-in). Without Polymer the capsule is the
+        // stand-in itself, so nothing here is required.
+        if (FabricLoader.getInstance().isModLoaded("polymer-core")) {
+            try { com.ascensiondungeons.mc.Capsules.sealedItems = com.ascensiondungeons.mc.polymer.PolymerCapsules.register(); }
+            catch (RuntimeException | LinkageError e) { AscensionDungeonsLog.LOG.warn("Polymer is installed but the capsule items could not be registered; capsules use a vanilla item", e); }
+        }
         com.ascensiondungeons.gen.authored.AuthoredDungeons.ids().forEach(com.ascensiondungeons.gen.authored.AuthoredLayout::get);
         com.ascensiondungeons.mc.AuthoredEvents.register(() -> authored);
         com.ascensiondungeons.gen.cinderforge.CinderforgeLayout.get();
