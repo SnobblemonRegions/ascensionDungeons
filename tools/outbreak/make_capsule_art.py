@@ -102,6 +102,11 @@ def main(pack):
         tank(top, bottom).save(tex)
         write_json(os.path.join(pack, "assets/ascensiondungeons/models/item/capsule", name + ".json"),
                    {"parent": "minecraft:item/generated", "textures": {"layer0": f"ascensiondungeons:item/capsule/{name}"}})
+    # A model for each capsule's own item id too. A client that sees the real item rather than the stand-in (single player, where the
+    # mod loads on the client) would otherwise draw a missing-model cube.
+    for name, _, _, _ in TIERS:
+        write_json(os.path.join(pack, f"assets/ascensiondungeons/models/item/capsule_{name}.json"),
+                   {"parent": f"ascensiondungeons:item/capsule/{name}"})
     # The stand-in's own model, unchanged, plus the tanks for the capsule numbers.
     write_json(os.path.join(pack, f"assets/minecraft/models/item/{STAND_IN}.json"),
                {"parent": "minecraft:item/generated", "textures": {"layer0": f"minecraft:item/{STAND_IN}"}, "overrides": overrides})

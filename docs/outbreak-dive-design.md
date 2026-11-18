@@ -383,9 +383,15 @@ AscensionLib the Pokémon is Cobblemon's own.
   white, Starter green, Pseudo-legendary orange, Legendary a pale champagne gradient, Mythical a pastel gradient, the top two
   bold and coloured letter by letter. None of them is near an AscensionLib rarity colour (a test checks it). The Ascension
   rarity only appears in AscensionLib's colours: a row of six diamonds filled up to the difficulty's floor ("Rare or better").
-- **Sealed while at risk.** Cobblemon's ball for the tier (Poké, Great, Ultra, Master, Cherish) with the glint and custom model
-  data 9201-9205. With the resource pack it is a lab tank of tier-coloured fluid with only a dark shape inside: our own art,
-  drawn by `tools/outbreak/make_capsule_art.py`, no Pokémon depicted. Without the pack it is the ball.
+- **Sealed while at risk.** Its own item ids, `ascensiondungeons:capsule_standard` to `capsule_mythical`, done as **Polymer
+  virtual items** so the mod stays server-side (`mc/polymer/PolymerCapsules`). On the server the stack really is that item; a
+  client, however it is set up, is sent a vanilla **netherite scrap** (`Capsules.STAND_IN`) with custom model data 9201-9205. With
+  the resource pack that is a lab tank of tier-coloured fluid with only a dark shape inside: our own art, drawn by
+  `tools/outbreak/make_capsule_art.py`, no Pokémon depicted. Without the pack a player sees the scrap with the capsule's name
+  and tooltip. The scrap is inert, fire and lava proof and overridden by no other pack of ours (AscensionLib's pack takes
+  amethyst shard, echo shard, ender eye and eleven others). It replaced Cobblemon's ball items, whose models ignored the
+  override in a real client (owner decision, 2026-11-17). Polymer stays optional: without it the capsule is the scrap itself
+  with the same model number. Removing Polymer from a server that has handed out capsules makes those capsules unknown items.
 - **Clear once safe.** Banking or carrying it out turns it into Cobblemon's `pokemon_model` item, lightly tinted by tier, which
   each player's own Cobblemon draws as the real Pokémon. This mod ships no Pokémon art: the server sells ranks, and Cobblemon's
   models are licensed non-commercial (owner decision, 2026-11-17). Without Cobblemon the capsule keeps its item.
@@ -426,8 +432,8 @@ with a custom-model number, over the real Lootr chest. **Off by default** (`feat
 see a floating chorus fruit. A chest is always identifiable without it (label, sparkles, floor block).
 
 The same `resourcepack/` holds the sealed capsule tanks (`tools/outbreak/make_capsule_art.py resourcepack`). They need no switch:
-without the pack a sealed capsule is simply Cobblemon's ball. A server sends one pack, so merge `resourcepack/` with
-AscensionLib's pack before hosting it.
+without the pack a sealed capsule is simply a netherite scrap. A server sends one pack, so merge `resourcepack/` with
+AscensionLib's pack before hosting it (the two share no files but `pack.mcmeta`).
 
 ## Verification
 

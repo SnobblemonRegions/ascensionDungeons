@@ -165,8 +165,8 @@ you haven't opened. Not every dungeon has every tier:
 | Mythical | Dark, Grass, Psychic |
 
 - [ ] The chest holds a **sealed capsule**: with the resource pack, a lab tank of tier-coloured fluid with a dark shape inside;
-  without it, Cobblemon's ball for the tier. It glints. The name is the Pokémon and its level, in the tier's colour. *Does the
-  tank read well in a chest and in the hotbar?*
+  without it, a netherite scrap. `/give @s ascensiondungeons:capsule_pseudo` also works (its own item id, with Polymer). The
+  name is the Pokémon and its level, in the tier's colour. *Does the tank read well in a chest and in the hotbar?*
 - [ ] Hover it: stars and tier, types, the rarity diamonds ("Rare or better"), where it was found, **⚠ At risk**, and who it's
   bound to. *Is anything confusing or too long?*
 - [ ] Every other looted item shows "⚠ Dive loot · at risk" until it's banked; after a checkpoint the line is gone and the item
