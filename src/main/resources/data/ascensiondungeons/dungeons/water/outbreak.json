@@ -94,6 +94,14 @@
     "occupancy": 0.75,
     "loops": 0.35
   },
+  "attractions": {
+    "_doc": "Things to do besides chests: a hidden merchant in some dives (merchantChance), a clam shrine that takes three of the pearls scattered round the Depths, and a flooded tank drained by turning its valves in the right order.",
+    "merchantChance": 0.5,
+    "shrines": 1,
+    "pearls": 5,
+    "valvePuzzles": 1,
+    "valves": 3
+  },
   "features": {
     "chests": 16,
     "outbreakChests": 5,
@@ -104,7 +112,7 @@
     "outbreakChestStagesPerUpgrade": 2,
     "curseSeconds": 180,
     "strongboxWave": 6,
-    "models": false
+    "models": true
   },
   "spells": [
     {

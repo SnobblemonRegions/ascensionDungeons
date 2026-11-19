@@ -47,6 +47,9 @@ public final class AscensionDungeons implements ModInitializer {
         if (FabricLoader.getInstance().isModLoaded("polymer-core")) {
             try { com.ascensiondungeons.mc.Capsules.sealedItems = com.ascensiondungeons.mc.polymer.PolymerCapsules.register(); }
             catch (RuntimeException | LinkageError e) { AscensionDungeonsLog.LOG.warn("Polymer is installed but the capsule items could not be registered; capsules use a vanilla item", e); }
+            // The dungeon block sets (water, dragon, ghost so far). Without them every dungeon is simply built in vanilla blocks.
+            try { com.ascensiondungeons.mc.polymer.PolymerDungeonBlocks.register(); }
+            catch (RuntimeException | LinkageError e) { AscensionDungeonsLog.LOG.warn("Polymer is installed but the dungeon block sets could not be registered; dungeons stay vanilla", e); }
         }
         com.ascensiondungeons.gen.authored.AuthoredDungeons.ids().forEach(com.ascensiondungeons.gen.authored.AuthoredLayout::get);
         com.ascensiondungeons.mc.AuthoredEvents.register(() -> authored);
@@ -128,6 +131,11 @@ public final class AscensionDungeons implements ModInitializer {
             arenas = systems;
         });
         ServerTickEvents.START_SERVER_TICK.register(server -> {
+            try {
+                com.ascensiondungeons.mc.ChestRigShow.tickAll();     // animated chests, independent of runs
+            } catch (RuntimeException e) {
+                AscensionDungeonsLog.LOG.error("Chest rig tick failed", e);
+            }
             RunManager m = manager;
             if (m == null) return;
             try {
@@ -139,6 +147,7 @@ public final class AscensionDungeons implements ModInitializer {
             }
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            com.ascensiondungeons.mc.ChestRigShow.clearAll();
             RunManager m = manager;
             if (m != null) {
                 for (var run : m.runs()) for (var director : arenas) director.runReleased(run.id());

@@ -78,7 +78,7 @@ public final class AuthoredChunkGenerator extends ChunkGenerator {
         for (int i = 0; i < raw.length; i++) {
             BlockState s = state(raw[i]);
             // Chests are placed in decoration (they need a block entity, Lootr and the key).
-            palette[i] = s.is(Blocks.CHEST) ? Blocks.AIR.defaultBlockState() : s;
+            palette[i] = s.is(Blocks.CHEST) ? Blocks.AIR.defaultBlockState() : DungeonSkin.skin(dungeon, s);
         }
         // Without Lootr there is no Outbreak dive, so no Depths either (see OutbreakDive.lootrInstalled).
         this.depths = OutbreakDive.lootrInstalled() ? layout.depths(seed) : null;
@@ -94,14 +94,16 @@ public final class AuthoredChunkGenerator extends ChunkGenerator {
             }
         }
         this.minX = ox + x1; this.minZ = oz + z1; this.maxX = ox + x2; this.maxZ = oz + z2;
-        this.depthBlocks = new BlockState[7];
+        this.depthBlocks = new BlockState[9];
         if (depths != null) {
             String[] p = layout.depthsPalette();
-            depthBlocks[com.ascensiondungeons.gen.depths.Depths.WALL] = state(p[0]);
-            depthBlocks[com.ascensiondungeons.gen.depths.Depths.FLOOR] = state(p[1]);
-            depthBlocks[com.ascensiondungeons.gen.depths.Depths.ACCENT] = state(p[2]);
-            depthBlocks[com.ascensiondungeons.gen.depths.Depths.PILLAR] = state(p[3]);
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.WALL] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.WALL, state(p[0]));
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.FLOOR] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.FLOOR, state(p[1]));
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.ACCENT] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.ACCENT, state(p[2]));
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.PILLAR] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.PILLAR, state(p[3]));
             depthBlocks[com.ascensiondungeons.gen.depths.Depths.AIR] = Blocks.AIR.defaultBlockState();
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.WATER] = Blocks.WATER.defaultBlockState();
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.LAMP] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.LAMP, Blocks.SEA_LANTERN.defaultBlockState());
             depthBlocks[com.ascensiondungeons.gen.depths.Depths.LIGHT] = Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 13);
             // The stairway's half steps: the first of the dungeon's slabs that this game has; with none, the cell stays open.
             BlockState step = Blocks.AIR.defaultBlockState();

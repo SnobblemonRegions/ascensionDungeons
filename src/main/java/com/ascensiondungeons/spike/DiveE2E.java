@@ -455,7 +455,7 @@ public final class DiveE2E {
                 AuthoredDirector.Session s = session();
                 int[] sc = s.generator().toSchematic(feet);
                 var room = s.layout().roomAt(s.run().seed(), sc[0], sc[1], sc[2]);
-                String[] palette = s.layout().depthsPalette();
+                String[] palette = skinnedDepths(s.layout().id(), s.layout().depthsPalette());
                 // Look along the floor and up a wall: the Depths are built from the dungeon's own four blocks.
                 java.util.Set<String> seen = new java.util.TreeSet<>();
                 for (int dx = -12; dx <= 12; dx++) for (int dz = -12; dz <= 12; dz++) for (int dy = -1; dy <= 9; dy++) {
@@ -1416,7 +1416,7 @@ public final class DiveE2E {
                 AuthoredDirector.Session s = session();
                 int[] sc = s.generator().toSchematic(bot.blockPosition());
                 var room = s.layout().roomAt(s.run().seed(), sc[0], sc[1], sc[2]);
-                String[] palette = s.layout().depthsPalette();
+                String[] palette = skinnedDepths(s.layout().id(), s.layout().depthsPalette());
                 java.util.Set<String> seen = new java.util.TreeSet<>();
                 for (int dx = -12; dx <= 12; dx++) for (int dz = -12; dz <= 12; dz++) for (int dy = -1; dy <= 9; dy++) {
                     var state = level.getBlockState(bot.blockPosition().offset(dx, dy, dz));
@@ -1618,5 +1618,17 @@ public final class DiveE2E {
             AscensionDungeonsLog.LOG.info("DIVE-E2E held items after knock-out: first {} second {}", first.heldItem(), second.heldItem());
             return !first.heldItem().isEmpty() && second.heldItem().isEmpty();
         }
+    }
+
+    /** The Depths palette as the dungeon is really built: its custom set's blocks where it has one, else the vanilla names. */
+    private static String[] skinnedDepths(String type, String[] names) {
+        byte[] roles = {com.ascensiondungeons.gen.depths.Depths.WALL, com.ascensiondungeons.gen.depths.Depths.FLOOR,
+                com.ascensiondungeons.gen.depths.Depths.ACCENT, com.ascensiondungeons.gen.depths.Depths.PILLAR};
+        String[] out = names.clone();
+        for (int i = 0; i < Math.min(roles.length, names.length); i++) {
+            var block = com.ascensiondungeons.mc.DungeonSkin.skinDepths(type, roles[i], com.ascensiondungeons.mc.AuthoredChunkGenerator.state(names[i])).getBlock();
+            out[i] = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).toString();
+        }
+        return out;
     }
 }

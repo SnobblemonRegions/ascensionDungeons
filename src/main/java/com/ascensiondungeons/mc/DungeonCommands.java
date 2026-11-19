@@ -147,6 +147,7 @@ public final class DungeonCommands {
                             return 1;
                         }))))
                 .then(capsuleNode())
+                .then(rigNode())
                 .then(Commands.literal("chest").requires(s -> s.hasPermission(2)).executes(ctx -> {
                     ServerPlayer p = ctx.getSource().getPlayerOrException();
                     var id = net.minecraft.resources.ResourceLocation.parse("lootr:lootr_chest");
@@ -189,6 +190,44 @@ public final class DungeonCommands {
                             reply(ctx, ok ? "Retrying cleanup." : "No such run in CLEANUP_FAILED.");
                             return ok ? 1 : 0;
                         }))));
+    }
+
+    /**
+     * /dungeon rig: tries the animated Golden Sovereign chest. {@code rig} puts one two blocks in front of you; {@code rig <animation>}
+     * plays an animation on the nearest one (unlock, opening, closing, ...; {@code open} runs unlock and on through opening,
+     * {@code close} the closing); {@code rig clear} removes the ones near you.
+     */
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> rigNode() {
+        // operators, or whoever hosts a singleplayer world (so it works there without turning cheats on)
+        var node = Commands.literal("rig").requires(s -> s.hasPermission(2)
+                || (s.getPlayer() != null && s.getServer().isSingleplayerOwner(s.getPlayer().getGameProfile()))).executes(ctx -> {
+            ServerPlayer p = ctx.getSource().getPlayerOrException();
+            var pos = p.blockPosition().relative(p.getDirection(), 2);
+            ChestRigShow s = ChestRigShow.spawn(p.serverLevel(), pos, com.ascensiondungeons.outbreak.ChestRig.sovereign(), 0.78f);
+            reply(ctx, s == null ? "Could not spawn the chest rig." : "Golden Sovereign Vault at " + pos.toShortString()
+                    + ". Needs the Dungeon-chests-pack. Try /dungeon rig open, then /dungeon rig close.");
+            return s == null ? 0 : 1;
+        });
+        node.then(Commands.literal("clear").executes(ctx -> {
+            ServerPlayer p = ctx.getSource().getPlayerOrException();
+            reply(ctx, "Removed " + ChestRigShow.sweep(p.serverLevel(), p.position(), 16) + " chest rig displays.");
+            return 1;
+        }));
+        java.util.Map<String, String> plays = new java.util.LinkedHashMap<>();
+        plays.put("open", "unlock");
+        plays.put("close", "closing");
+        for (String a : new String[] {"idle", "unlock", "opening", "opened_idle", "closing", "reward_reveal"}) plays.put(a, a);
+        for (var e : plays.entrySet()) {
+            node.then(Commands.literal(e.getKey()).executes(ctx -> {
+                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                ChestRigShow s = ChestRigShow.nearest(p.serverLevel(), p.position(), 12);
+                if (s == null) { ctx.getSource().sendFailure(Component.literal("No chest rig within 12 blocks. Make one with /dungeon rig.")); return 0; }
+                s.play(e.getValue());
+                reply(ctx, "Playing " + e.getValue() + ".");
+                return 1;
+            }));
+        }
+        return node;
     }
 
     /**

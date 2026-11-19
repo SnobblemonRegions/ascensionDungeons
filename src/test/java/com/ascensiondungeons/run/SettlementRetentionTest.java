@@ -1,0 +1,18 @@
+package com.ascensiondungeons.run;
+import com.google.gson.JsonObject;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.*;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+class SettlementRetentionTest {
+ @TempDir Path directory;
+ private SettlementRetention.Hold hold(){return new SettlementRetention.Hold(UUID.randomUUID(),UUID.randomUUID(),"fantasy:gilded_run_test",0,-62,0,"a".repeat(64));}
+ private void marker(SettlementRetention.Hold hold,String mode)throws Exception{var tag=new JsonObject();tag.addProperty("schema",2);tag.addProperty("run",hold.run().toString());tag.addProperty("mode",mode);Files.writeString(directory.resolve(SettlementRetention.SOURCE_MARKER),tag.toString());}
+ @Test void durableHoldRoundTripsAndCannotBeRenewedIntoDifferentAuthority()throws Exception{var hold=hold();marker(hold,"B1_PERSISTENT");assertTrue(SettlementRetention.acquire(directory,hold));assertTrue(SettlementRetention.held(directory));assertEquals(hold,SettlementRetention.inspect(directory).orElseThrow());assertFalse(SettlementRetention.acquire(directory,hold));var changed=new SettlementRetention.Hold(hold.run(),hold.epoch(),hold.dimension(),1,hold.y(),hold.z(),hold.definitions());assertThrows(java.io.IOException.class,()->SettlementRetention.acquire(directory,changed));assertEquals(hold,SettlementRetention.inspect(directory).orElseThrow());}
+ @Test void legacyTemporaryWorldCannotPretendItCanSaveCommittedCargo()throws Exception{var hold=hold();marker(hold,"TEMPORARY");assertThrows(java.io.IOException.class,()->SettlementRetention.acquire(directory,hold));assertFalse(SettlementRetention.held(directory));}
+ @Test void corruptHoldStillBlocksCleanupAndNeverBecomesFreshMintAuthority()throws Exception{Files.writeString(directory.resolve(SettlementRetention.HOLD),"broken metadata");assertTrue(SettlementRetention.held(directory));assertThrows(java.io.IOException.class,()->SettlementRetention.inspect(directory));var hold=hold();marker(hold,"B1_PERSISTENT");assertThrows(java.io.IOException.class,()->SettlementRetention.acquire(directory,hold));assertEquals("broken metadata",Files.readString(directory.resolve(SettlementRetention.HOLD)));}
+ @Test void sourceIdentityAndDimensionPathsAreStrict()throws Exception{var hold=hold();marker(hold,"B1_PERSISTENT");assertThrows(java.io.IOException.class,()->SettlementRetention.acquire(directory,new SettlementRetention.Hold(UUID.randomUUID(),hold.epoch(),hold.dimension(),0,0,0,hold.definitions())));assertThrows(IllegalArgumentException.class,()->new SettlementRetention.Hold(hold.run(),hold.epoch(),"fantasy:../other_world",0,0,0,hold.definitions()));}
+ @Test void unknownHoldSchemaAndOversizedMetadataStayPreserved()throws Exception{Files.writeString(directory.resolve(SettlementRetention.HOLD),"x".repeat(4097));assertTrue(SettlementRetention.held(directory));assertThrows(java.io.IOException.class,()->SettlementRetention.inspect(directory));assertEquals(4097,Files.size(directory.resolve(SettlementRetention.HOLD)));}
+ @Test void fractionalAndStringCoordinatesCannotSilentlyChangeSourceIdentity()throws Exception{var hold=hold();marker(hold,"B1_PERSISTENT");SettlementRetention.acquire(directory,hold);var original=Files.readString(directory.resolve(SettlementRetention.HOLD));for(String invalid:List.of("0.5","\"0\"","2147483648","true")){Files.writeString(directory.resolve(SettlementRetention.HOLD),original.replace("\"x\":0","\"x\":"+invalid));assertThrows(java.io.IOException.class,()->SettlementRetention.inspect(directory));assertTrue(SettlementRetention.held(directory));}}
+}

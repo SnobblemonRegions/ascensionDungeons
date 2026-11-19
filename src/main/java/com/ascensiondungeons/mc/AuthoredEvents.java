@@ -87,6 +87,15 @@ public final class AuthoredEvents {
                 com.ascensiondungeons.AscensionDungeonsLog.LOG.error("Login loot sweep failed", e);
             }
         });
+        // Animated chests: their hitbox stands in for the chest block moved out of sight under them.
+        net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            AuthoredDirector d = director.get();
+            if (level.isClientSide || d == null || !(player instanceof ServerPlayer sp) || !entity.getTags().contains(OutbreakDive.HITBOX_TAG))
+                return InteractionResult.PASS;
+            if (hand != InteractionHand.MAIN_HAND) return InteractionResult.SUCCESS;
+            AuthoredDirector.Session s = d.sessionFor(level);
+            return s == null || s.dive() == null ? InteractionResult.PASS : s.dive().hitboxUsed(sp, entity, hand);
+        });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             AuthoredDirector d = director.get();
             if (level.isClientSide || d == null || !(player instanceof ServerPlayer sp)) return InteractionResult.PASS;

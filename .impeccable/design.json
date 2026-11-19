@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-17T00:00:00Z",
+  "title": "Design System: Dungeon Block Sets (The Specimen Chest)",
+  "extensions": {
+    "colorMeta": {
+      "brass": { "role": "primary", "displayName": "Drawer Brass", "canonical": "#b99a4d", "tonalRamp": ["#1a1405", "#3a2f14", "#6e5c2b", "#8d7639", "#b99a4d", "#cdb066", "#e2c675", "#f3e6b8"] },
+      "chest": { "role": "secondary", "displayName": "Enamel Slate", "canonical": "#2c3b44", "tonalRamp": ["#0f1619", "#1c272d", "#2c3b44", "#3b4d58", "#4a5c66", "#6b7d87", "#93a8b3", "#c4d1d8"] },
+      "felt": { "role": "neutral", "displayName": "Felt Black", "canonical": "#0c0e0f", "tonalRamp": ["#090b0c", "#0c0e0f", "#131b1e", "#171c1f", "#252c30", "#3a474e", "#5d6b73", "#9db0ba"] },
+      "card": { "role": "neutral", "displayName": "Label Card", "canonical": "#e4ebee", "tonalRamp": ["#182126", "#26323a", "#5d6b73", "#9db0ba", "#aab8c0", "#cdd8dd", "#d9e2e6", "#e4ebee"] },
+      "focus": { "role": "accent", "displayName": "Focus Gold", "canonical": "#f3d77f", "tonalRamp": ["#3a2f14", "#6e5c2b", "#a58a3e", "#d1b25a", "#e2c675", "#f3d77f", "#f7e4a6", "#fbf1d2"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Plate Display", "purpose": "The title on the stamped plate only." },
+      "headline": { "displayName": "Drawer Name", "purpose": "The open drawer's name on its label card." },
+      "title": { "displayName": "Front Name", "purpose": "Type names on drawer-front cards." },
+      "body": { "displayName": "Reading Sans", "purpose": "Sentences, notes and descriptions." },
+      "label": { "displayName": "Typed Label", "purpose": "Card sublines, tray headings, captions, tags." },
+      "control": { "displayName": "Switch Text", "purpose": "Segmented switch options." }
+    },
+    "shadows": [
+      { "name": "chest", "value": "0 34px 70px rgba(0,0,0,.6), 0 6px 16px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08)", "purpose": "The whole cabinet on the ground." },
+      { "name": "front", "value": "inset 0 1px 0 rgba(255,255,255,.1), inset 0 0 0 1px #0f1619, 0 10px 18px rgba(0,0,0,.4)", "purpose": "Raised drawer fronts." },
+      { "name": "card", "value": "0 4px 10px rgba(0,0,0,.4)", "purpose": "Label cards." },
+      { "name": "felt-inset", "value": "inset 0 10px 18px rgba(0,0,0,.65)", "purpose": "Felt floor of the open drawer." },
+      { "name": "tray-inset", "value": "inset 0 2px 8px rgba(0,0,0,.7), 0 0 0 1px #252c30", "purpose": "Recessed trays." },
+      { "name": "specimen", "value": "0 0 0 2px #2b363c, 0 5px 10px rgba(0,0,0,.55)", "purpose": "Texture cells; ring turns brass on hover." }
+    ],
+    "motion": [
+      { "name": "ease-out-expo", "value": "cubic-bezier(.16,1,.3,1)", "purpose": "Front hover lift (.35s) and drawer pull-open reveal (.55s); disabled under reduced motion." }
+    ],
+    "breakpoints": [
+      { "name": "narrow", "value": "560px" },
+      { "name": "two-column", "value": "1040px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Title Plate",
+      "kind": "custom",
+      "refersTo": "plate",
+      "description": "Stamped steel plate carrying the page title.",
+      "html": "<div class=\"ds-plate\"><h1>Dungeon Block Sets</h1><p>Original 16x16 blocks for seventeen dungeons.</p></div>",
+      "css": ".ds-plate{background:linear-gradient(180deg,#d6dee2,#aab8c0);color:#182126;border-radius:6px;padding:14px 22px 16px;box-shadow:inset 0 1px 0 #fff,inset 0 -2px 3px rgba(0,0,0,.25),0 10px 20px rgba(0,0,0,.4);max-width:44rem}.ds-plate h1{margin:0;font:800 3rem/.92 'Big Shoulders Display','Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.015em}.ds-plate p{margin:8px 0 0;font:400 .95rem/1.45 'Atkinson Hyperlegible',system-ui,sans-serif;color:#26323a}"
+    },
+    {
+      "name": "Label Card",
+      "kind": "card",
+      "refersTo": "label-card",
+      "description": "Paper card in a brass frame; names and classifies a drawer.",
+      "html": "<div class=\"ds-card\"><b>Water</b><span>Flooded vault</span></div>",
+      "css": ".ds-card{border:4px solid transparent;border-radius:4px;color:#182126;font-family:'Special Elite','Courier New',monospace;padding:7px 9px 9px;background:linear-gradient(#e4ebee,#e4ebee) padding-box,linear-gradient(180deg,#e2c675,#b99a4d 40%,#6e5c2b) border-box;box-shadow:0 4px 10px rgba(0,0,0,.4);width:200px}.ds-card b{display:block;font:800 1.45rem/.95 'Big Shoulders Display','Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.015em}.ds-card span{display:block;font-size:.86rem;line-height:1.2;margin-top:3px}"
+    },
+    {
+      "name": "Drawer Front",
+      "kind": "button",
+      "refersTo": "drawer-front",
+      "description": "Steel drawer front with label card and brass pull; lifts on hover.",
+      "html": "<button class=\"ds-front\" type=\"button\"><div class=\"ds-card\"><b>Ghost</b><span>Hollow crypt</span></div><span class=\"ds-pull\"></span></button>",
+      "css": ".ds-front{display:flex;flex-direction:column;width:220px;text-align:left;cursor:pointer;border:0;border-radius:6px;padding:10px 10px 12px;background:linear-gradient(180deg,#3b4d58,#32434d);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px #0f1619,0 10px 18px rgba(0,0,0,.4);transition:transform .35s cubic-bezier(.16,1,.3,1),box-shadow .35s cubic-bezier(.16,1,.3,1)}.ds-front:hover{transform:translateY(-3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 0 0 1px #0f1619,0 16px 24px rgba(0,0,0,.45)}.ds-front:focus-visible{outline:3px solid #f3d77f;outline-offset:3px}.ds-front .ds-card{border:4px solid transparent;border-radius:4px;color:#182126;font-family:'Special Elite','Courier New',monospace;padding:7px 9px 9px;background:linear-gradient(#e4ebee,#e4ebee) padding-box,linear-gradient(180deg,#e2c675,#b99a4d 40%,#6e5c2b) border-box}.ds-front b{display:block;font:800 1.45rem/.95 'Big Shoulders Display',sans-serif;text-transform:uppercase}.ds-front span{font-size:.86rem}.ds-pull{display:block;margin:12px auto 0;width:84px;height:12px;border-radius:7px;background:linear-gradient(180deg,#e2c675,#6e5c2b);box-shadow:0 4px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.5)}"
+    },
+    {
+      "name": "Segmented Switch",
+      "kind": "chip",
+      "refersTo": "switch-segment",
+      "description": "Light level and repeat switches on the chest frame.",
+      "html": "<div class=\"ds-seg\"><button type=\"button\">15 Full</button><button type=\"button\" aria-pressed=\"true\">10 Dungeon</button><button type=\"button\">4 Dim</button></div>",
+      "css": ".ds-seg{display:flex;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px #3a474e}.ds-seg button{border:0;border-left:1px solid #2c363c;padding:9px 13px;font:700 .86rem/1.1 'Atkinson Hyperlegible',system-ui,sans-serif;background:#192024;color:#9db0ba;min-width:3.2rem;cursor:pointer}.ds-seg button:first-child{border-left:0}.ds-seg button:hover{background:#222c31;color:#d9e2e6}.ds-seg button[aria-pressed=true]{background:#b99a4d;color:#1a1405}.ds-seg button:focus-visible{outline:3px solid #f3d77f;outline-offset:-3px}"
+    },
+    {
+      "name": "Tray",
+      "kind": "custom",
+      "refersTo": "tray",
+      "description": "Recessed felt tray with typed heading holding specimens.",
+      "html": "<div class=\"ds-tray\"><h3>Going down: the wall in each band</h3><div class=\"ds-cell\"></div></div>",
+      "css": ".ds-tray{background:#171c1f;border-radius:6px;padding:10px 10px 12px;box-shadow:inset 0 2px 8px rgba(0,0,0,.7),0 0 0 1px #252c30}.ds-tray h3{margin:0 0 9px;font:400 .86rem/1.2 'Special Elite','Courier New',monospace;color:#9db0ba;letter-spacing:.04em}.ds-cell{width:96px;height:96px;background:repeating-conic-gradient(#3b4d58 0 25%,#1c272d 0 50%) 0 0/24px 24px;image-rendering:pixelated;border-radius:3px;box-shadow:0 0 0 2px #2b363c,0 5px 10px rgba(0,0,0,.55)}.ds-cell:hover{box-shadow:0 0 0 2px #b99a4d,0 5px 10px rgba(0,0,0,.55)}"
+    },
+    {
+      "name": "Status Tag",
+      "kind": "chip",
+      "refersTo": "tag-pilot",
+      "description": "Provenance chip: Pilot in brass, First pass in pale steel.",
+      "html": "<span class=\"ds-tag pilot\">Pilot</span> <span class=\"ds-tag\">First pass</span>",
+      "css": ".ds-tag{display:inline-block;font:400 .8rem/1 'Special Elite','Courier New',monospace;padding:4px 7px;border-radius:2px;background:#cdd8dd;color:#1d272c}.ds-tag.pilot{background:#b99a4d;color:#1a1405}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Specimen Chest",
+    "overview": "A steel plan chest of seventeen drawers, one per dungeon type, each holding its blocks as catalogued specimens. The whole page is the chest: enamelled slate-steel drawer fronts on a near-black ground, black felt where the specimens lie, brass for every frame and pull, paper-pale typed cards for every label. Surfaces are physical objects with bevels, inset felt and cast shadows; the only flat, true-to-pixel things are the textures, always shown crisp at integer scales. Brass is the single warm voice.",
+    "keyCharacteristics": [
+      "Steel frame, felt interior, brass trim, paper cards: four materials, each with one job.",
+      "Condensed industrial display for names, typewriter for labels, hyperlegible sans for reading and controls.",
+      "Textures nearest-neighbour only, at integer multiples of 16px (96, 144, 48, 32).",
+      "Depth is physical: bevel highlights, inset felt, cast shadows. No glow, no blur-glass."
+    ],
+    "rules": [
+      { "name": "The One Brass Rule", "body": "Brass marks what is selected, labelled or pullable, and nothing else. A second accent hue is not part of this world; type identity comes from shape language in the textures, never from UI colour.", "section": "colors" },
+      { "name": "The Specimen Is The Only Colour Rule", "body": "Saturated hues appear only inside texture previews. The chrome stays steel, felt, brass and card.", "section": "colors" },
+      { "name": "The Typed Label Rule", "body": "Anything that names, classifies or captions a specimen is set in the typewriter face; sentences are never.", "section": "typography" },
+      { "name": "The Display Is For Names Rule", "body": "The condensed face is uppercase and used only for the title and for type/block names.", "section": "typography" },
+      { "name": "The Lit-From-Above Rule", "body": "Highlights sit on top edges, shadows fall downward, recesses darken at their top. Never reverse it.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do render every texture with image-rendering: pixelated at an integer multiple of 16px (96, 144, 48, 32).",
+      "Do keep brass for selection, labelling and pulls only, and put Brass Ink on brass fills.",
+      "Do put names in Big Shoulders uppercase and captions and classifications in Special Elite.",
+      "Do keep raised parts lit from above and recessed parts inset-dark, and keep felt darker than steel.",
+      "Do mark provenance (Pilot, First pass, Shared) on every type, and keep the light-switch approximation note.",
+      "Do honour reduced motion and keep the 3px Focus Gold ring on every control."
+    ],
+    "donts": [
+      "Don't smooth, blur or fractionally scale a texture preview.",
+      "Don't colour the chrome by dungeon type; types differ by shape, not by UI hue.",
+      "Don't tabulate the types into a flat texture gallery or tab bar; the unit is a drawer.",
+      "Don't set sentences in the typewriter face or the display face.",
+      "Don't add a second accent colour, gradient text, or glassy blur panels."
+    ]
+  }
+}

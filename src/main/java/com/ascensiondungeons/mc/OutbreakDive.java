@@ -118,6 +118,13 @@ public final class OutbreakDive {
         Display.TextDisplay label;
         Display.ItemDisplay model;
         int shownModel;
+        /** The animated chest shown here instead of a still model, its rig's name, whether it stands open, whether it was sealed. */
+        ChestRigShow rig;
+        String rigName;
+        boolean rigOpen, rigSealed;
+        /** Where the chest block was moved to (two below, out of sight) when a rig took over, or null; and the hitbox clicked instead. */
+        BlockPos buried;
+        net.minecraft.world.entity.Interaction hitbox;
         /** Down in the Depths, as opposed to in the hand-built dungeon. */
         boolean deep;
         Feature(FeaturePlanner.Placement p, BlockPos pos) { this.kind = p.kind(); this.rarity = p.rarity(); this.pos = pos; this.shown = p.rarity(); }
@@ -221,6 +228,12 @@ public final class OutbreakDive {
     private final Map<UUID, PokemonFinds.Tier> forcedFinds = new HashMap<>();
     /** A set piece's sealed chest, by where it stands. */
     private final Map<BlockPos, PieceState> sealedChests = new HashMap<>();
+    /** Chest blocks moved out of sight under a rig: their new position -> the feature's own position. */
+    private final Map<BlockPos, BlockPos> buried = new HashMap<>();
+    static final String HITBOX_TAG = "ascensiondungeons_rig_hitbox";
+
+    /** A chest position as the dive knows it: a buried chest's real block maps back to its feature. */
+    private BlockPos canon(BlockPos pos) { BlockPos c = buried.get(pos); return c == null ? pos : c; }
 
     /** A set piece as it runs: a nest's fight, an Alpha and its bar, a hazard room's next pulse. */
     private final class PieceState {
@@ -721,6 +734,9 @@ public final class OutbreakDive {
 
     /** Lootr rolled a chest for this player. */
     void chestLooted(ServerPlayer player, BlockPos pos) {
+        pos = canon(pos);
+        Feature rf = features.get(pos);
+        if (rf != null && rf.rig != null && !rf.rigOpen) openRig(rf);
         if (closed || settled.contains(player.getUUID())) return;
         haul.add(player.getUUID(), Haul.Kind.CHEST, 1);
         looted.computeIfAbsent(player.getUUID(), k -> new HashSet<>()).add(pos.immutable());
@@ -894,6 +910,10 @@ public final class OutbreakDive {
         portalBars.clear();
         portalTexts.clear();
         enemies.clear();
+        for (Feature f : features.values()) {
+            if (f.rig != null) f.rig.remove();
+            if (f.hitbox != null && !f.hitbox.isRemoved()) f.hitbox.discard();
+        }
     }
 
     // ---- enemies ---------------------------------------------------------------------------------------------
@@ -1586,6 +1606,7 @@ public final class OutbreakDive {
      * rarity, or the set piece guarding it); the tier from the dive's difficulty and the chest's band. Only with Cobblemon.
      */
     List<net.minecraft.world.item.ItemStack> findsFor(ServerPlayer player, BlockPos pos) {
+        pos = canon(pos);
         if (closed || settled.contains(player.getUUID()) || Capsules.releaser == null) return List.of();
         Feature f = features.get(pos);
         if (f == null || f.rarity == null) return List.of();
@@ -1867,6 +1888,7 @@ public final class OutbreakDive {
      * FAIL to refuse it, SUCCESS when the dive used it.
      */
     InteractionResult blockUsed(ServerPlayer p, BlockPos pos, boolean mainHand) {
+        pos = canon(pos);
         Feature f = features.get(pos);
         if (f == null || closed) return null;
         JsonObject fc = Jx.o(cfg, "features");
@@ -2003,7 +2025,9 @@ public final class OutbreakDive {
             PieceState holder = sealedChests.get(f.pos);
             boolean sealed = (f.kind == FeaturePlanner.Kind.TIMER_CHEST && stage() < timerStage) || (holder != null && !holder.done);
             ChestRarity look = f.kind == FeaturePlanner.Kind.OUTBREAK_CHEST ? outbreakRarity(f) : f.rarity;
-            displays(f, text, colour, f.rarity == null ? 0 : com.ascensiondungeons.outbreak.ChestLook.model(f.kind, look, sealed));
+            String rigName = f.rarity == null ? null : com.ascensiondungeons.outbreak.ChestLook.rig(Jx.s(cfg, "type", null), f.kind, look, sealed);
+            boolean rigged = rigName != null && Jx.b(Jx.o(cfg, "features"), "models", false) && rig(f, rigName, sealed, players);
+            displays(f, text, colour, rigged || f.rarity == null ? 0 : com.ascensiondungeons.outbreak.ChestLook.model(Jx.s(cfg, "type", null), f.kind, look, sealed));
             if (f.rarity != null || (f.kind == FeaturePlanner.Kind.ALTAR && !f.used)) {
                 Vector3f rgb = new Vector3f(((colour >> 16) & 255) / 255f, ((colour >> 8) & 255) / 255f, (colour & 255) / 255f);
                 level.sendParticles(new DustParticleOptions(rgb, 1.0f), f.pos.getX() + 0.5, f.pos.getY() + 1.1, f.pos.getZ() + 0.5, 3, 0.3, 0.2, 0.3, 0);
@@ -2057,6 +2081,125 @@ public final class OutbreakDive {
             f.model.setItemStack(stack);
             f.shownModel = modelId;
         }
+    }
+
+    // ---- animated chests ------------------------------------------------------------------------------------------
+
+    /**
+     * Keeps the animated chest on a feature in step: spawned the first time (the real chest moved out of sight, a hitbox put in its
+     * place), replaced when the look changes (an outbreak chest's rarity grows), the clam's chains burst when its timer runs out, and
+     * closed again once nobody stands near. Returns false when the rig is not available (then the still model is used).
+     */
+    private boolean rig(Feature f, String rigName, boolean sealed, List<ServerPlayer> players) {
+        com.ascensiondungeons.outbreak.ChestRig rig = com.ascensiondungeons.outbreak.ChestRig.named(rigName);
+        if (rig == null) return false;
+        ServerLevel level = host.level();
+        if (f.rig == null || f.rig.removed() || !rigName.equals(f.rigName)) {
+            if (f.rig != null) f.rig.remove();
+            if (f.model != null) { f.model.discard(); f.model = null; f.shownModel = 0; }
+            if (f.buried == null) bury(f);
+            String start = f.rigOpen ? "opened_idle" : (rig.has("idle_unsealed") && !sealed ? "idle_unsealed" : "idle");
+            f.rig = ChestRigShow.spawn(level, f.pos, rig, rig.scale(), start);
+            nameChest(f, rigName);
+            f.rigName = rigName;
+            f.rigSealed = sealed;
+            if (f.hitbox == null || f.hitbox.isRemoved()) f.hitbox = hitbox(f.pos);
+            return f.rig != null;
+        }
+        if (f.rigSealed && !sealed && rig.has("idle_unsealed") && !f.rigOpen) f.rig.play("unlock");   // the timer ran out: chains burst
+        f.rigSealed = sealed;
+        if (f.rigOpen) {
+            boolean near = false;
+            for (ServerPlayer p : players) if (p.blockPosition().distSqr(f.pos) < 5 * 5) { near = true; break; }
+            if (!near) { f.rig.play("closing"); f.rigOpen = false; }
+        }
+        return true;
+    }
+
+    /**
+     * Gives the chest its dungeon type's themed screen: its custom name becomes the screen glyph plus its own name (a container
+     * screen's title is the chest's name). Written through the chest's saved data, so it works for Lootr's chest as for vanilla's.
+     */
+    private void nameChest(Feature f, String rigName) {
+        String json = com.ascensiondungeons.outbreak.ChestLook.screenTitleJson(Jx.s(cfg, "type", null),
+                com.ascensiondungeons.outbreak.ChestLook.chestName(f.kind, rarityOfRig(rigName, f.rarity)));
+        if (json == null) return;
+        ServerLevel level = host.level();
+        BlockPos at = f.buried != null ? f.buried : f.pos;
+        net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(at);
+        if (be == null) return;
+        var reg = level.registryAccess();
+        net.minecraft.nbt.CompoundTag tag = be.saveWithFullMetadata(reg);
+        tag.putString("CustomName", json);
+        be.loadWithComponents(tag, reg);
+        be.setChanged();
+    }
+
+    /** The rarity a rig shows (an outbreak chest's grows over the run), read off its name, else the feature's own. */
+    private static ChestRarity rarityOfRig(String rigName, ChestRarity fallback) {
+        for (ChestRarity r : ChestRarity.values()) if (rigName.endsWith("_" + r.name().toLowerCase(java.util.Locale.ROOT))) return r;
+        return fallback;
+    }
+
+    private void openRig(Feature f) {
+        if (f.rig == null || f.rigOpen) return;
+        f.rigOpen = true;
+        // the clam's timer already broke its chains, so it goes straight to opening; the others unlock first and hand on
+        f.rig.play(f.rig.rig().has("idle_unsealed") ? "opening" : "unlock");
+    }
+
+    /**
+     * Moves the chest block three down, under the floor, keeping everything Lootr stores in it (its loot table, its seed, who has
+     * opened it), so the vanilla chest does not show through the model. The block straight above it is made air: a chest (Lootr's
+     * too) refuses to open with a solid block on its lid, and the floor block above that still hides it. Only where the floor is
+     * solid enough to hide it.
+     */
+    private void bury(Feature f) {
+        ServerLevel level = host.level();
+        BlockPos under = f.pos.below(), gap = f.pos.below(2), to = f.pos.below(3);
+        if (!level.getBlockState(under).isSolidRender(level, under)) return;
+        level.setBlock(gap, Blocks.AIR.defaultBlockState(), 2 | 16);
+        net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(f.pos);
+        if (be == null) return;
+        var reg = level.registryAccess();
+        net.minecraft.nbt.CompoundTag tag = be.saveWithFullMetadata(reg);
+        net.minecraft.world.level.block.state.BlockState state = level.getBlockState(f.pos);
+        level.removeBlockEntity(f.pos);
+        level.setBlock(f.pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+        level.setBlock(to, state, 2 | 16);
+        net.minecraft.world.level.block.entity.BlockEntity moved = level.getBlockEntity(to);
+        if (moved != null) { moved.loadWithComponents(tag, reg); moved.setChanged(); }
+        f.buried = to.immutable();
+        buried.put(f.buried, f.pos.immutable());
+    }
+
+    /** An invisible interaction box over the rig: clicking it is clicking the chest. */
+    private net.minecraft.world.entity.Interaction hitbox(BlockPos pos) {
+        ServerLevel level = host.level();
+        net.minecraft.world.entity.Interaction hit = EntityType.INTERACTION.create(level);
+        if (hit == null) return null;
+        hit.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        net.minecraft.nbt.CompoundTag t = hit.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        t.putFloat("width", 1.0f);
+        t.putFloat("height", 1.0f);
+        t.putBoolean("response", true);
+        hit.load(t);
+        hit.addTag(HITBOX_TAG);
+        level.addFreshEntity(hit);
+        return hit;
+    }
+
+    /** A player clicked a rig's hitbox: click the chest it stands for (through the usual path, so sealing and Lootr apply). */
+    InteractionResult hitboxUsed(ServerPlayer p, net.minecraft.world.entity.Entity entity, net.minecraft.world.InteractionHand hand) {
+        for (Feature f : features.values()) {
+            if (f.hitbox != entity) continue;
+            BlockPos target = f.buried != null ? f.buried : f.pos;
+            InteractionResult r = p.gameMode.useItemOn(p, host.level(), p.getItemInHand(hand), hand,
+                    new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(target), net.minecraft.core.Direction.UP, target, false));
+            if (r.consumesAction()) openRig(f);
+            return InteractionResult.SUCCESS;
+        }
+        return InteractionResult.PASS;
     }
 
     private void sound(BlockPos at, SoundEvent event, float volume, float pitch) {

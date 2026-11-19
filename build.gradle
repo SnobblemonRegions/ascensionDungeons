@@ -39,6 +39,8 @@ dependencies {
     // Soft dependency: the sealed capsule's own item ids are Polymer virtual items, registered only when Polymer is installed.
     // Pass -PwithPolymer to have the dev server load Polymer too (the default dev run exercises the no-Polymer fallback).
     modCompileOnly 'eu.pb4:polymer-core:0.9.19+1.21.1'
+    modCompileOnly 'eu.pb4:polymer-blocks:0.9.19+1.21.1' // the dungeon block sets (PolymerDungeonBlocks)
+    modCompileOnly 'eu.pb4:polymer-resource-pack:0.9.19+1.21.1' // adds this mod's block models and textures to Polymer's pack
     if (project.hasProperty('withPolymer')) modLocalRuntime 'eu.pb4:polymer-bundled:0.9.19+1.21.1'
 }
 dependencies {

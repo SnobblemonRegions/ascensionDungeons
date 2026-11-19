@@ -69,6 +69,306 @@
         "custom_model_data": 9114
       },
       "model": "ascensiondungeons:chest/outbreak_epic"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9200
+      },
+      "model": "ascensiondungeons:chest/water_common"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9201
+      },
+      "model": "ascensiondungeons:chest/water_uncommon"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9202
+      },
+      "model": "ascensiondungeons:chest/water_rare"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9203
+      },
+      "model": "ascensiondungeons:chest/water_epic"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9204
+      },
+      "model": "ascensiondungeons:chest/water_timer_sealed"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9205
+      },
+      "model": "ascensiondungeons:chest/water_timer_open"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9206
+      },
+      "model": "ascensiondungeons:chest/water_strongbox"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9207
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_common"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9208
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_uncommon"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9209
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_rare"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9210
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_epic"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9900
+      },
+      "model": "ascensiondungeons:chest/sovereign_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9901
+      },
+      "model": "ascensiondungeons:chest/sovereign_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9902
+      },
+      "model": "ascensiondungeons:chest/sovereign_bolt"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9903
+      },
+      "model": "ascensiondungeons:chest/sovereign_gem"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9910
+      },
+      "model": "ascensiondungeons:chest/water_loot_common_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9911
+      },
+      "model": "ascensiondungeons:chest/water_loot_common_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9912
+      },
+      "model": "ascensiondungeons:chest/water_loot_common_hasp"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9918
+      },
+      "model": "ascensiondungeons:chest/water_loot_uncommon_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9919
+      },
+      "model": "ascensiondungeons:chest/water_loot_uncommon_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9920
+      },
+      "model": "ascensiondungeons:chest/water_loot_uncommon_hasp"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9921
+      },
+      "model": "ascensiondungeons:chest/water_loot_uncommon_gem"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9926
+      },
+      "model": "ascensiondungeons:chest/water_loot_rare_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9927
+      },
+      "model": "ascensiondungeons:chest/water_loot_rare_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9928
+      },
+      "model": "ascensiondungeons:chest/water_loot_rare_hasp"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9929
+      },
+      "model": "ascensiondungeons:chest/water_loot_rare_gem"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9934
+      },
+      "model": "ascensiondungeons:chest/water_loot_epic_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9935
+      },
+      "model": "ascensiondungeons:chest/water_loot_epic_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9936
+      },
+      "model": "ascensiondungeons:chest/water_loot_epic_hasp"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9937
+      },
+      "model": "ascensiondungeons:chest/water_loot_epic_gem"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9942
+      },
+      "model": "ascensiondungeons:chest/water_timer_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9943
+      },
+      "model": "ascensiondungeons:chest/water_timer_top"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9944
+      },
+      "model": "ascensiondungeons:chest/water_timer_chains"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9945
+      },
+      "model": "ascensiondungeons:chest/water_timer_lock"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9946
+      },
+      "model": "ascensiondungeons:chest/water_timer_pearl"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9950
+      },
+      "model": "ascensiondungeons:chest/water_strongbox_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9951
+      },
+      "model": "ascensiondungeons:chest/water_strongbox_hatch"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9952
+      },
+      "model": "ascensiondungeons:chest/water_strongbox_wheel"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9958
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_common_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9959
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_common_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9960
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_common_crystals"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9966
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_uncommon_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9967
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_uncommon_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9968
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_uncommon_crystals"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9974
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_rare_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9975
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_rare_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9976
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_rare_crystals"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9982
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_epic_base"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9983
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_epic_lid"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9984
+      },
+      "model": "ascensiondungeons:chest/water_outbreak_epic_crystals"
     }
   ]
 }

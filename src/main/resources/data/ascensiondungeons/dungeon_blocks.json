@@ -1,0 +1,35 @@
+{
+  "water": [
+    "wall_outer",
+    "wall_mid",
+    "wall_deep",
+    "trim",
+    "floor",
+    "border",
+    "pillar",
+    "accent",
+    "light"
+  ],
+  "dragon": [
+    "wall_outer",
+    "wall_mid",
+    "wall_deep",
+    "trim",
+    "floor",
+    "border",
+    "pillar",
+    "accent",
+    "light"
+  ],
+  "ghost": [
+    "wall_outer",
+    "wall_mid",
+    "wall_deep",
+    "trim",
+    "floor",
+    "border",
+    "pillar",
+    "accent",
+    "light"
+  ]
+}
