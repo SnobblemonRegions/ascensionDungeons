@@ -175,7 +175,7 @@ public final class AscensionDungeons implements ModInitializer {
 
     private com.ascensiondungeons.mc.Capsules.Releaser newReleaser() { return new com.ascensiondungeons.mc.CapsuleRelease(); }
 
-    private com.ascensiondungeons.mc.AuthoredBridges.Combat newCombat(RunConfig cfg) { return new com.ascensiondungeons.mc.AuthoredCombat(cfg.combatFaintSeconds, cfg.combatDamageMultiplier, cfg.moveCooldownBaseSeconds, cfg.moveCooldownSecondsPerPower); }
+    private com.ascensiondungeons.mc.AuthoredBridges.Combat newCombat(RunConfig cfg) { return new com.ascensiondungeons.mc.AuthoredCombat(cfg.combatFaintSeconds, cfg.combatDamageMultiplier, cfg.moveCooldownBaseSeconds, cfg.moveCooldownSecondsPerPower, cfg.combatTuning(), cfg.enemyMoveSpeedScale); }
 
     private com.ascensiondungeons.mc.AuthoredBridges.RaidBridge newRaidBridge(RunConfig cfg) { return new com.ascensiondungeons.mc.AuthoredRaidBridge(cfg); }
 

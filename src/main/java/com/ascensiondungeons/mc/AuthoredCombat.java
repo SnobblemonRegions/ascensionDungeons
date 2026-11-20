@@ -40,6 +40,11 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     private final double damageMultiplier;
     private final double moveBaseSeconds;
     private final double moveSecondsPerPower;
+    /** Per-side pace and weight: the dungeon's Pokémon act less often than the players', so a fight can be read and answered. */
+    private final com.ascensiondungeons.run.CombatTuning tuning;
+    /** How fast the dungeon's Pokémon move, as a share of Cobblemon's own speed. */
+    private final double enemyMoveSpeedScale;
+    private static final net.minecraft.resources.ResourceLocation ENEMY_PACE = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ascensiondungeons", "enemy_pace");
     private final Set<ServerLevel> watched = new HashSet<>();
     private final Map<UUID, Long> downedUntil = new HashMap<>();
     private final Map<UUID, Long> nextHit = new HashMap<>();
@@ -94,8 +99,11 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     @Override
     public void empower(Mob creature, double damageMultiplier) { empowered.put(creature.getUUID(), damageMultiplier); }
 
-    public AuthoredCombat(int cooldownSeconds, double damageMultiplier, double moveBaseSeconds, double moveSecondsPerPower) {
+    public AuthoredCombat(int cooldownSeconds, double damageMultiplier, double moveBaseSeconds, double moveSecondsPerPower,
+                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale) {
         if (affixes != null) affixes.refreshCaps();
+        this.enemyMoveSpeedScale = enemyMoveSpeedScale;
+        this.tuning = tuning == null ? com.ascensiondungeons.run.CombatTuning.defaults() : tuning;
         this.moveBaseSeconds = moveBaseSeconds;
         this.moveSecondsPerPower = moveSecondsPerPower;
         this.cooldownTicks = Math.max(0, cooldownSeconds) * 20;
@@ -217,6 +225,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
 
     /** First time a Pokemon is seen in a fight: Bracing Entry (a short resistance) and Swift Strike (faster movement). */
     private void prepare(PokemonEntity e, ServerLevel level) {
+        pace(e);
         if (affixes == null || !seen.add(e.getUUID())) return;
         java.util.List<AffixFx.Eff> eff = affixes.of(e.getPokemon(), level);
         int bracing = AffixFx.percentOf(eff, "bracing_entry");
@@ -224,7 +233,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             e.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, 200, 0));
             announce(level, e, e.getPokemon().getDisplayName(false).getString() + " braced itself!");
         }
-        int swift = AffixFx.percentOf(eff, "swift_strike");
+        int swift = tuning.swift(AffixFx.percentOf(eff, "swift_strike"), enemy(e));   // an enemy's is capped, as for its attacks
         var speed = e.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
         if (swift > 0 && speed != null) {
             speed.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
@@ -233,11 +242,33 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         }
     }
 
-    /** Ticks between two actions of this attacker: the base gap, shortened by Swift Strike. */
+    /**
+     * Ticks between two actions of this attacker: the base gap, shortened by Swift Strike. A dungeon creature (anything not a
+     * player's Pokémon) never acts faster than the tuning's enemy gap, and its Swift Strike counts only up to the cap.
+     */
     private int gap(Mob attacker) {
-        if (affixes == null || !(attacker instanceof PokemonEntity pe)) return HIT_INTERVAL;
-        int swift = AffixFx.percentOf(affixes.of(pe.getPokemon(), (ServerLevel) pe.level()), "swift_strike");
-        return Math.max(8, (int) (HIT_INTERVAL / (1.0 + swift / 100.0)));
+        boolean enemy = enemy(attacker);
+        int swift = 0;
+        if (affixes != null && attacker instanceof PokemonEntity pe)
+            swift = AffixFx.percentOf(affixes.of(pe.getPokemon(), (ServerLevel) pe.level()), "swift_strike");
+        return tuning.actionGap(swift, enemy);
+    }
+
+    /**
+     * Slows a dungeon Pokémon to the configured share of its own speed, once (a modifier with its own id, so it is never stacked).
+     * Cobblemon moves a Pokémon at its walk speed times this attribute, so the modifier holds whatever brain drives it.
+     */
+    private void pace(PokemonEntity e) {
+        if (!enemy(e) || enemyMoveSpeedScale == 1.0) return;
+        var speed = e.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        if (speed == null || speed.hasModifier(ENEMY_PACE)) return;
+        speed.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(ENEMY_PACE, enemyMoveSpeedScale - 1.0,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
+    /** True for a dungeon creature: a wild Pokémon or any mob that is not a player's Pokémon. */
+    private static boolean enemy(Mob attacker) {
+        return !(attacker instanceof PokemonEntity pe) || !pe.getPokemon().isPlayerOwned();
     }
 
     /** One damaging action. Every hit goes through {@link #deal}, so affixes and Uniques cannot be skipped. */
@@ -268,7 +299,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         if (recovery != null) {
             halt(attacker);
             nextHit.put(attacker.getUUID(), now + gap(attacker));
-            ready.put(recovery.getName(), now + 240);
+            ready.put(recovery.getName(), now + (long) tuning.cooldown(240, enemy(attacker)));
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER, attacker.getX(), attacker.getY() + attacker.getBbHeight() * 0.6, attacker.getZ(), 14, 0.4, 0.4, 0.4, 0.05);
             level.playSound(null, attacker.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 1f, 1.2f);
             announce(level, attacker, p.getDisplayName(false).getString() + " used " + recovery.getDisplayName().getString() + "!");
@@ -282,7 +313,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         Vec3 from = attacker.position().add(0, attacker.getBbHeight() * 0.6, 0);
         Vec3 to = target.position().add(0, target.getBbHeight() * 0.5, 0);
         nextHit.put(attacker.getUUID(), now + gap(attacker));
-        ready.put(best.getName(), now + (long) ((moveBaseSeconds + best.getPower() * moveSecondsPerPower) * 20));
+        ready.put(best.getName(), now + (long) tuning.cooldown((moveBaseSeconds + best.getPower() * moveSecondsPerPower) * 20, enemy(attacker)));
         double accuracy = best.getAccuracy();
         if (accuracy > 1.0) accuracy /= 100.0;
         boolean hits = accuracy <= 0 || attacker.getRandom().nextDouble() < accuracy;
@@ -360,7 +391,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             if (keen > 0 && attacker.getRandom().nextInt(100) < keen) { crit = true; affix *= 1.5; }
             if (eff >= 2 && AffixFx.has(mine, "titans_heart")) flat = attacker.getMaxHealth() * 0.1;
         }
-        float dealt = (float) (base * factor * stab * eff * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0) + flat);
+        boolean enemySide = !(attacker instanceof PokemonEntity ape) || !ape.getPokemon().isPlayerOwned();
+        float dealt = (float) (tuning.damage(base * factor * stab * eff * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0), enemySide) + flat);
         boolean hurt = target.hurt(level.damageSources().mobAttack(attacker), dealt);
         Vec3 at = target.position().add(0, target.getBbHeight() * 0.5, 0);
         if (crit) level.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT, at.x, at.y, at.z, 12, 0.3, 0.3, 0.3, 0.2);
