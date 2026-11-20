@@ -80,7 +80,7 @@ public final class Attractions {
     private static List<Spot> valvePuzzle(FeaturePlanner.Room r, List<int[]> used, Random rng, int group, int valves) {
         for (int attempt = 0; attempt < 12; attempt++) {
             int[] tank = r.cells().get(rng.nextInt(r.cells().size()));
-            if (crowded(used, tank, SPACING)) continue;
+            if (crowded(used, tank, SPACING) || !interior(r, tank, 2)) continue;   // the tank's glass must not touch a wall or a door
             List<int[]> picked = new ArrayList<>();
             for (int[] c : r.cells()) {
                 if (picked.size() == valves) break;
@@ -100,6 +100,16 @@ public final class Attractions {
             return out;
         }
         return null;
+    }
+
+    /** Every cell within {@code reach} of {@code c} (on its level) is a cell of the room: well inside it, clear of doors and walls. */
+    static boolean interior(FeaturePlanner.Room r, int[] c, int reach) {
+        java.util.Set<Long> cells = new java.util.HashSet<>();
+        for (int[] x : r.cells()) if (x[1] == c[1]) cells.add(((long) x[0] << 32) ^ (x[2] & 0xFFFFFFFFL));
+        for (int dx = -reach; dx <= reach; dx++)
+            for (int dz = -reach; dz <= reach; dz++)
+                if (!cells.contains(((long) (c[0] + dx) << 32) ^ ((c[2] + dz) & 0xFFFFFFFFL))) return false;
+        return true;
     }
 
     private static Spot anywhere(List<FeaturePlanner.Room> rooms, Kind kind, List<int[]> used, Random rng) {

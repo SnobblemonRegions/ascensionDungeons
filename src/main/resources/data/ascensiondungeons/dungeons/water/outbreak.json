@@ -100,7 +100,14 @@
     "shrines": 1,
     "pearls": 5,
     "valvePuzzles": 1,
-    "valves": 3
+    "valves": 3,
+    "rerollCost": 8,
+    "shop": [
+      {"item": "minecraft:splash_potion", "potion": "minecraft:strong_healing", "cost": 4},
+      {"item": "minecraft:potion", "potion": "minecraft:long_water_breathing", "cost": 3},
+      {"item": "minecraft:potion", "potion": "minecraft:long_swiftness", "cost": 3},
+      {"item": "minecraft:golden_apple", "cost": 6}
+    ]
   },
   "features": {
     "chests": 16,

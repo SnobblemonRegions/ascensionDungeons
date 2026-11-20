@@ -457,10 +457,6 @@ public final class AuthoredLayout {
         return d == null || r == null ? 0 : com.ascensiondungeons.outbreak.DepthBands.band(r.depth(), d.maxDepth());
     }
 
-    /**
-     * Where this run's Outbreak features go, from its seed: empty when the dungeon has no {@code outbreak.json}. The chunk
-     * generator places the blocks and the dive runs them, and both call this, so it must stay a pure function of the seed.
-     */
     private final java.util.Map<Long, java.util.List<com.ascensiondungeons.outbreak.Attractions.Spot>> attractionCache = new java.util.HashMap<>();
 
     /** The dive's attractions (merchant, shrine, pearls, valve puzzles), planned with the features; empty where none are set. */
@@ -469,6 +465,10 @@ public final class AuthoredLayout {
         return attractionCache.getOrDefault(seed, java.util.List.of());
     }
 
+    /**
+     * Where this run's Outbreak features go, from its seed: empty when the dungeon has no {@code outbreak.json}. The chunk
+     * generator places the blocks and the dive runs them, and both call this, so it must stay a pure function of the seed.
+     */
     public synchronized java.util.List<com.ascensiondungeons.outbreak.FeaturePlanner.Placement> features(long seed) {
         if (outbreak == null) return java.util.List.of();
         java.util.List<com.ascensiondungeons.outbreak.FeaturePlanner.Placement> cached = featureCache.get(seed);

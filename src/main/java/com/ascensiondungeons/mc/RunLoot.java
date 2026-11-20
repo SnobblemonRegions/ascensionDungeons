@@ -31,6 +31,7 @@ import net.minecraft.world.level.Level;
  */
 public final class RunLoot {
     public static final String RUN_TAG = "ascension_run";
+    public static final String DIVE_ONLY_TAG = "ascension_dive_only";
 
     /** Told when a player's per-player chest loot is rolled inside a dive. */
     public interface ChestListener { void looted(UUID run, ServerPlayer player, BlockPos chest); }
@@ -132,7 +133,39 @@ public final class RunLoot {
      * that died with a server crash. {@code live} answers whether the player is still inside that run.
      */
     public static int sweep(ServerPlayer player, Predicate<UUID> live) {
-        return apply(player, s -> { UUID r = runOf(s); return r != null && !live.test(r); }, true);
+        return apply(player, s -> {
+            UUID r = runOf(s);
+            if (r == null) r = diveOnlyRun(s);              // bought with essence, then banked: still never outlives its dive
+            return r != null && !live.test(r);
+        }, true);
+    }
+
+    /**
+     * Marks a stack as usable only inside this dive (bought with essence, which itself never leaves a dive). It is also run loot, so a
+     * knock-out takes it like any other; unlike run loot, banking or extracting does not free it: {@link #stripDiveOnly} removes it when
+     * the player's dive ends, and the login sweep does if they were away.
+     */
+    public static void markDiveOnly(ItemStack stack, UUID runId) {
+        if (stack.isEmpty()) return;
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putString(DIVE_ONLY_TAG, runId.toString()));
+        ItemLore lore = stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY);
+        List<Component> lines = new ArrayList<>(lore.lines());
+        lines.add(Component.literal("Dive only · gone when the dive ends").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.AQUA)));
+        stack.set(DataComponents.LORE, new ItemLore(lines));
+        tag(stack, runId);
+    }
+
+    public static UUID diveOnlyRun(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || !data.contains(DIVE_ONLY_TAG)) return null;
+        try { return UUID.fromString(data.copyTag().getString(DIVE_ONLY_TAG)); }
+        catch (IllegalArgumentException e) { return null; }
+    }
+
+    /** The player's dive is over: whatever they bought in it goes, wherever they put it. Returns how many stacks. */
+    public static int stripDiveOnly(ServerPlayer player, UUID run) {
+        return apply(player, s -> run.equals(diveOnlyRun(s)), true);
     }
 
     /**

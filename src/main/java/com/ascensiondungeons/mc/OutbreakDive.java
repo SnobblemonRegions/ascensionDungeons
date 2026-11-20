@@ -127,6 +127,8 @@ public final class OutbreakDive {
         net.minecraft.world.entity.Interaction hitbox;
         /** Down in the Depths, as opposed to in the hand-built dungeon. */
         boolean deep;
+        /** A chest of an attraction (a valve tank's, a shrine's vault): listed apart, as it may be sealed by its puzzle. */
+        boolean attraction;
         Feature(FeaturePlanner.Placement p, BlockPos pos) { this.kind = p.kind(); this.rarity = p.rarity(); this.pos = pos; this.shown = p.rarity(); }
     }
 
@@ -324,6 +326,9 @@ public final class OutbreakDive {
 
     private static int ticks(double seconds) { return Math.max(1, (int) Math.round(seconds * 20 / SPEED)); }
 
+    /** The merchant, the pearl shrine, the valve tanks and essence (set once the features are known). */
+    private DiveAttractions attractions;
+
     private OutbreakDive(Host host, JsonObject cfg) {
         this.host = host;
         this.cfg = cfg;
@@ -357,6 +362,8 @@ public final class OutbreakDive {
             if (pl.kind() == FeaturePlanner.Kind.RETURN) returnCentre = Vec3.atBottomCenterOf(pos);
             features.put(pos, new Feature(pl, pos));
         }
+        attractions = new DiveAttractions(this, host.layout().attractions(host.run().seed()), Jx.o(cfg, "attractions"),
+                Jx.s(cfg, "type", host.layout().id()));
         com.ascensiondungeons.gen.depths.DepthsLink link = host.layout().link();
         if (link != null && link.physical()) {
             // The Depths are walked to: signposts at the tunnel's mouth and at the maze's doorway, nothing to step on.
@@ -412,8 +419,9 @@ public final class OutbreakDive {
     public List<String> featureLines() {
         List<String> out = new ArrayList<>();
         for (Feature f : features.values())
-            out.add(f.kind + " " + (f.rarity == null ? "-" : f.rarity.name()) + " " + f.pos.getX() + " " + f.pos.getY() + " " + f.pos.getZ()
+            out.add((f.attraction ? "ATTRACTION_CHEST" : f.kind.name()) + " " + (f.rarity == null ? "-" : f.rarity.name()) + " " + f.pos.getX() + " " + f.pos.getY() + " " + f.pos.getZ()
                     + (AuthoredLayout.inDepths(roomOf(Vec3.atBottomCenterOf(f.pos))) ? " depths" : "") + (f.used ? " used" : ""));
+        for (String line : attractions.lines()) out.add("ATTRACTION " + line);
         return out;
     }
 
@@ -478,6 +486,7 @@ public final class OutbreakDive {
         }
 
         stairwayTick(players);
+        attractions.tick(now, players);
         if (tunnelMouth != null && now % 10 == 0) depthsTick(players);
         if (now % 10 == 0) lessonsTick(players);
         piecesTick(players);
@@ -843,6 +852,7 @@ public final class OutbreakDive {
         int stacks = 0;
         boolean kept = exit == Haul.Exit.EXTRACTED;
         if (online != null) {
+            RunLoot.stripDiveOnly(online, runId());             // goods bought with essence never leave the dive
             int carried = RunLoot.countItems(online, runId());
             stacks = kept ? RunLoot.clearAll(online, runId()) : RunLoot.stripAll(online, runId());
             String text = switch (exit) {
@@ -904,6 +914,7 @@ public final class OutbreakDive {
         }
         closed = true;
         portal.close();
+        attractions.close();
         outbreakBar.removeAllPlayers();
         for (PieceState ps : pieces) if (ps.bar != null) ps.bar.removeAllPlayers();
         for (ServerBossEvent bar : portalBars.values()) bar.removeAllPlayers();
@@ -1196,7 +1207,10 @@ public final class OutbreakDive {
     /** Something died in the dive's level. When it is the gatekeeper, the portal opens. */
     void entityDied(LivingEntity e) {
         if (closed || !(e instanceof Mob mob)) return;
+        Enemy fallen = enemies.get(mob.getUUID());
+        if (fallen != null) attractions.enemyDefeated(defeatedBy(mob), levelOf(mob), fallen.elite);
         enemies.remove(mob.getUUID());
+        if (attractions.died(mob)) return;
         toughness.remove(mob.getUUID());
         for (PieceState ps : pieces) if (ps.alpha == mob && !ps.done) { pieceCleared(ps, mob.getName().getString() + " has fallen! Its hoard is unsealed."); return; }
         if (mob != gatekeeper) return;
@@ -1889,8 +1903,11 @@ public final class OutbreakDive {
      */
     InteractionResult blockUsed(ServerPlayer p, BlockPos pos, boolean mainHand) {
         pos = canon(pos);
+        if (closed) return null;
+        InteractionResult attraction = attractions.blockUsed(p, pos, mainHand);   // pearls, the shrine, valves, a full tank's chest
+        if (attraction != null) return attraction;
         Feature f = features.get(pos);
-        if (f == null || closed) return null;
+        if (f == null) return null;
         JsonObject fc = Jx.o(cfg, "features");
         PieceState sealed = sealedChests.get(pos);
         if (sealed != null && !sealed.done) {
@@ -2202,7 +2219,120 @@ public final class OutbreakDive {
         return InteractionResult.PASS;
     }
 
-    private void sound(BlockPos at, SoundEvent event, float volume, float pitch) {
+    // ---- for the attractions ------------------------------------------------------------------------------------------
+
+    Host host() { return host; }
+    UUID run() { return runId(); }
+
+    /** A player right-clicked the hidden merchant. */
+    void merchantUsed(ServerPlayer p) {
+        if (!closed && !settled.contains(p.getUUID())) attractions.merchantUsed(p);
+    }
+
+    /** A screen title in this dungeon's themed chest screen (the plain name where the dungeon has none). */
+    Component screenTitle(String name) {
+        String json = com.ascensiondungeons.outbreak.ChestLook.screenTitleJson(Jx.s(cfg, "type", null), name);
+        if (json == null) return Component.literal(name);
+        try {
+            Component c = Component.Serializer.fromJson(json, host.level().registryAccess());
+            return c == null ? Component.literal(name) : c;
+        } catch (RuntimeException e) {
+            return Component.literal(name);
+        }
+    }
+
+    /**
+     * Makes an ordinary dive chest of this rarity here (its label, its rig, its themed screen, Lootr's loot). With {@code place} the
+     * chest block is put in now (a shrine's vault); otherwise the chunk generator already put it there (a valve tank's).
+     */
+    void addChest(BlockPos pos, ChestRarity rarity, int[] cell, String room, boolean place) {
+        if (place) {
+            var lootr = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(ResourceLocation.fromNamespaceAndPath("lootr", "lootr_chest"));
+            host.level().removeBlockEntity(pos);
+            host.level().setBlock(pos, lootr.map(b -> b.defaultBlockState()).orElse(Blocks.CHEST.defaultBlockState()), 3);
+            setTable(pos, rarity);
+        }
+        Feature f = new Feature(new FeaturePlanner.Placement(FeaturePlanner.Kind.CHEST, rarity, room, cell), pos.immutable());
+        f.deep = AuthoredLayout.inDepths(roomOf(Vec3.atBottomCenterOf(pos)));
+        f.attraction = true;
+        features.put(pos.immutable(), f);
+    }
+
+    /** The pearl shrine's guardian: one strong dungeon guardian at the shrine, an elite of the dive. Null if none could stand. */
+    Mob spawnShrineGuardian(BlockPos at, int[] cell) {
+        JsonObject g = Jx.o(cfg, "guardians");
+        if (g == null) return null;
+        JsonObject def = g.deepCopy();
+        def.addProperty("style", "hunter");
+        def.addProperty("name", "Shrine Guardian");
+        Mob mob = host.spawn(def, cell, 1.0);
+        if (mob == null) return null;
+        mob.moveTo(at.getX() + 0.5, at.getY() + 1, at.getZ() + 0.5);
+        mob.setGlowingTag(true);
+        mob.setCustomName(Component.literal("Shrine Guardian").withStyle(ChatFormatting.LIGHT_PURPLE));
+        mob.setCustomNameVisible(true);
+        JsonObject elite = Jx.o(cfg, "elite");
+        scale(mob, Jx.d(elite, "healthMultiplier", 2.0) * 1.5, Jx.d(elite, "damageMultiplier", 1.4));
+        register(mob, Aggro.Style.HUNTER, true, null);
+        return mob;
+    }
+
+    /**
+     * The merchant's reroll: the sealed capsule from this dive in the player's main hand becomes another Pokémon of the same tier,
+     * from the same lists, keeping where and when it was found. False (and a word to the player) when there is nothing to reroll.
+     */
+    boolean rerollCapsule(ServerPlayer p) {
+        net.minecraft.world.item.ItemStack held = p.getMainHandItem();
+        net.minecraft.nbt.CompoundTag c = Capsules.read(held);
+        if (c == null || !runId().equals(RunLoot.runOf(held))) {
+            p.displayClientMessage(Component.literal("Hold a sealed capsule found in this dive.").withStyle(ChatFormatting.YELLOW), true);
+            return false;
+        }
+        if (c.hasUUID("owner") && !c.getUUID("owner").equals(p.getUUID())) {
+            // a reroll remakes the capsule in the roller's name: only its finder may, or a teammate could take it over
+            p.displayClientMessage(Component.literal("Only the one who found this capsule can reroll it.").withStyle(ChatFormatting.YELLOW), true);
+            return false;
+        }
+        PokemonFinds.Tier tier;
+        try { tier = PokemonFinds.Tier.valueOf(c.getString("tier")); }
+        catch (IllegalArgumentException e) { return false; }
+        List<String> pool = new ArrayList<>(host.layout().finds().of(tier));
+        pool.remove(c.getString("species"));
+        if (pool.isEmpty()) {
+            p.displayClientMessage(Component.literal("No other Pokémon of that tier lives here.").withStyle(ChatFormatting.YELLOW), true);
+            return false;
+        }
+        String species = pool.get(host.random().nextInt(pool.size()));
+        PokemonFinds.Find find = new PokemonFinds.Find(tier, species, c.getInt("level"));
+        Capsules.Origin origin = new Capsules.Origin(c.contains("dungeon") ? c.getString("dungeon") : null, c.contains("band") ? c.getString("band") : null,
+                c.contains("difficulty") ? c.getString("difficulty") : null, c.getInt("stage"));
+        net.minecraft.world.item.ItemStack fresh = Capsules.make(find, c.getString("floor"), c.getInt("zoneTier"), p, origin);
+        RunLoot.tag(fresh, runId());
+        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, fresh);
+        String was = c.getString("name"), became = Capsules.read(fresh).getString("name");
+        String oldId = c.getUUID("id").toString(), newId = Capsules.read(fresh).getUUID("id").toString();
+        List<String[]> mine = found.get(p.getUUID());
+        if (mine != null) for (String[] entry : mine) if (entry[1].equals(oldId)) { entry[0] = became + " (" + tier.label(); entry[1] = newId; }
+        p.displayClientMessage(Component.literal("The capsule shimmers: " + was + " is now " + became + ".").withStyle(ChatFormatting.LIGHT_PURPLE), true);
+        AscensionDungeonsLog.LOG.info("[dive] run {} {} rerolled a {} capsule: {} -> {}", runId(), p.getGameProfile().getName(), tier, c.getString("species"), species);
+        return true;
+    }
+
+    /** Who beat a dungeon creature: the player who dealt the last blow, or the trainer of the Pokémon that did. */
+    private ServerPlayer defeatedBy(Mob mob) {
+        LivingEntity killer = mob.getKillCredit();
+        if (killer instanceof ServerPlayer sp) return sp;
+        if (killer instanceof OwnableEntity owned && owned.getOwner() instanceof ServerPlayer sp) return sp;
+        return null;
+    }
+
+    /** A Pokémon's level; for anything else, a level that fits the dive's tier. */
+    private int levelOf(Mob mob) {
+        if (mob instanceof com.cobblemon.mod.common.entity.pokemon.PokemonEntity pe) return pe.getPokemon().getLevel();
+        return tier() * 10;
+    }
+
+    void sound(BlockPos at, SoundEvent event, float volume, float pitch) {
         host.level().playSound(null, at, event, SoundSource.HOSTILE, volume, pitch);
     }
 }

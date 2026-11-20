@@ -86,5 +86,23 @@ class AttractionsTest {
         assertEquals("Water Essence", Essence.name("water"));
     }
 
+    @Test
+    void aTankStandsWellInsideItsRoomSoItsGlassNeverTouchesAWallOrADoor() {
+        int tanks = 0;
+        for (long seed = 0; seed < 60; seed++) {
+            List<FeaturePlanner.Room> rooms = rooms(6);
+            for (Attractions.Spot s : Attractions.plan(rooms, "R0", ALL, seed, List.of())) {
+                if (s.kind() != Attractions.Kind.VALVE_TANK) continue;
+                tanks++;
+                FeaturePlanner.Room room = rooms.stream().filter(r -> r.id().equals(s.room())).findFirst().orElseThrow();
+                assertTrue(Attractions.interior(room, s.cell(), 2), "tank at " + java.util.Arrays.toString(s.cell()) + " seed " + seed);
+            }
+        }
+        assertTrue(tanks > 50, "tanks still find a place: " + tanks + " in 60 dives");
+        FeaturePlanner.Room room = rooms(1).get(0);
+        assertFalse(Attractions.interior(room, new int[] {1, 64, 5}, 2), "one from the edge is too close");
+        assertTrue(Attractions.interior(room, new int[] {2, 64, 5}, 2));
+    }
+
     private static int d2(int[] a, int[] b) { int x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return x * x + y * y + z * z; }
 }

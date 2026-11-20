@@ -260,6 +260,29 @@ public final class AuthoredChunkGenerator extends ChunkGenerator {
                 }
             }
         }
+        attractions(level, x0, z0, lootr);
+    }
+
+    /**
+     * The blocks of this run's attractions that fall in this chunk (DiveAttractions#blocks says which). Only into air, so a tank's glass
+     * never cuts into a wall. A valve tank's chest is a Lootr chest with a Rare table, like a feature chest.
+     */
+    private void attractions(WorldGenLevel level, int x0, int z0, java.util.Optional<net.minecraft.world.level.block.Block> lootr) {
+        for (var spot : OutbreakDive.lootrInstalled() ? layout.attractions(seed) : java.util.List.<com.ascensiondungeons.outbreak.Attractions.Spot>of()) {
+            BlockPos at = toWorld(spot.cell());
+            DiveAttractions.blocks(spot, at, (pos, name) -> {
+                if (pos.getX() < x0 || pos.getX() >= x0 + 16 || pos.getZ() < z0 || pos.getZ() >= z0 + 16) return;
+                boolean floor = pos.getY() < at.getY();
+                if (!floor && !level.getBlockState(pos).isAir()) return;
+                level.setBlock(pos, state(name), 2);
+            });
+            if (spot.kind() == com.ascensiondungeons.outbreak.Attractions.Kind.VALVE_TANK
+                    && at.getX() >= x0 && at.getX() < x0 + 16 && at.getZ() >= z0 && at.getZ() < z0 + 16) {
+                level.setBlock(at, lootr.map(b -> b.defaultBlockState()).orElse(Blocks.CHEST.defaultBlockState()), 2);
+                RandomizableContainer.setBlockEntityLootTable(level, level.getRandom(), at,
+                        ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(com.ascensiondungeons.outbreak.ChestRarity.RARE.lootTable())));
+            }
+        }
     }
 
     public static BlockState state(String name) {

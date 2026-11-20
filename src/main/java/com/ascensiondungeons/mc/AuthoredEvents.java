@@ -90,8 +90,14 @@ public final class AuthoredEvents {
         // Animated chests: their hitbox stands in for the chest block moved out of sight under them.
         net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             AuthoredDirector d = director.get();
-            if (level.isClientSide || d == null || !(player instanceof ServerPlayer sp) || !entity.getTags().contains(OutbreakDive.HITBOX_TAG))
-                return InteractionResult.PASS;
+            if (level.isClientSide || d == null || !(player instanceof ServerPlayer sp)) return InteractionResult.PASS;
+            if (entity.getTags().contains(DiveAttractions.MERCHANT_TAG)) {
+                // the dive's hidden merchant trades for essence through its own screen, never the vanilla trades
+                AuthoredDirector.Session ms = d.sessionFor(level);
+                if (hand == InteractionHand.MAIN_HAND && ms != null && ms.dive() != null) ms.dive().merchantUsed(sp);
+                return InteractionResult.SUCCESS;
+            }
+            if (!entity.getTags().contains(OutbreakDive.HITBOX_TAG)) return InteractionResult.PASS;
             if (hand != InteractionHand.MAIN_HAND) return InteractionResult.SUCCESS;
             AuthoredDirector.Session s = d.sessionFor(level);
             return s == null || s.dive() == null ? InteractionResult.PASS : s.dive().hitboxUsed(sp, entity, hand);
