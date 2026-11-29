@@ -1,0 +1,20 @@
+{
+ "providers": [
+  {
+   "type": "space",
+   "advances": {
+    "\ue100": -8,
+    "\ue101": -169
+   }
+  },
+  {
+   "type": "bitmap",
+   "file": "ascensiondungeons:gui/chest/water.png",
+   "ascent": 13,
+   "height": 168,
+   "chars": [
+    "\ue000"
+   ]
+  }
+ ]
+}

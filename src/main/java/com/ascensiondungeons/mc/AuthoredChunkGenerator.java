@@ -78,7 +78,7 @@ public final class AuthoredChunkGenerator extends ChunkGenerator {
         for (int i = 0; i < raw.length; i++) {
             BlockState s = state(raw[i]);
             // Chests are placed in decoration (they need a block entity, Lootr and the key).
-            palette[i] = s.is(Blocks.CHEST) ? Blocks.AIR.defaultBlockState() : s;
+            palette[i] = s.is(Blocks.CHEST) ? Blocks.AIR.defaultBlockState() : DungeonSkin.skin(dungeon, s);
         }
         // Without Lootr there is no Outbreak dive, so no Depths either (see OutbreakDive.lootrInstalled).
         this.depths = OutbreakDive.lootrInstalled() ? layout.depths(seed) : null;
@@ -94,14 +94,16 @@ public final class AuthoredChunkGenerator extends ChunkGenerator {
             }
         }
         this.minX = ox + x1; this.minZ = oz + z1; this.maxX = ox + x2; this.maxZ = oz + z2;
-        this.depthBlocks = new BlockState[7];
+        this.depthBlocks = new BlockState[9];
         if (depths != null) {
             String[] p = layout.depthsPalette();
-            depthBlocks[com.ascensiondungeons.gen.depths.Depths.WALL] = state(p[0]);
-            depthBlocks[com.ascensiondungeons.gen.depths.Depths.FLOOR] = state(p[1]);
-            depthBlocks[com.ascensiondungeons.gen.depths.Depths.ACCENT] = state(p[2]);
-            depthBlocks[com.ascensiondungeons.gen.depths.Depths.PILLAR] = state(p[3]);
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.WALL] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.WALL, state(p[0]));
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.FLOOR] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.FLOOR, state(p[1]));
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.ACCENT] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.ACCENT, state(p[2]));
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.PILLAR] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.PILLAR, state(p[3]));
             depthBlocks[com.ascensiondungeons.gen.depths.Depths.AIR] = Blocks.AIR.defaultBlockState();
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.WATER] = Blocks.WATER.defaultBlockState();
+            depthBlocks[com.ascensiondungeons.gen.depths.Depths.LAMP] = DungeonSkin.skinDepths(dungeon, com.ascensiondungeons.gen.depths.Depths.LAMP, Blocks.SEA_LANTERN.defaultBlockState());
             depthBlocks[com.ascensiondungeons.gen.depths.Depths.LIGHT] = Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 13);
             // The stairway's half steps: the first of the dungeon's slabs that this game has; with none, the cell stays open.
             BlockState step = Blocks.AIR.defaultBlockState();
@@ -256,6 +258,29 @@ public final class AuthoredChunkGenerator extends ChunkGenerator {
                     RandomizableContainer.setBlockEntityLootTable(level, level.getRandom(), pos,
                             ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(f.rarity().lootTable())));
                 }
+            }
+        }
+        attractions(level, x0, z0, lootr);
+    }
+
+    /**
+     * The blocks of this run's attractions that fall in this chunk (DiveAttractions#blocks says which). Only into air, so a tank's glass
+     * never cuts into a wall. A valve tank's chest is a Lootr chest with a Rare table, like a feature chest.
+     */
+    private void attractions(WorldGenLevel level, int x0, int z0, java.util.Optional<net.minecraft.world.level.block.Block> lootr) {
+        for (var spot : OutbreakDive.lootrInstalled() ? layout.attractions(seed) : java.util.List.<com.ascensiondungeons.outbreak.Attractions.Spot>of()) {
+            BlockPos at = toWorld(spot.cell());
+            DiveAttractions.blocks(spot, at, (pos, name) -> {
+                if (pos.getX() < x0 || pos.getX() >= x0 + 16 || pos.getZ() < z0 || pos.getZ() >= z0 + 16) return;
+                boolean floor = pos.getY() < at.getY();
+                if (!floor && !level.getBlockState(pos).isAir()) return;
+                level.setBlock(pos, state(name), 2);
+            });
+            if (spot.kind() == com.ascensiondungeons.outbreak.Attractions.Kind.VALVE_TANK
+                    && at.getX() >= x0 && at.getX() < x0 + 16 && at.getZ() >= z0 && at.getZ() < z0 + 16) {
+                level.setBlock(at, lootr.map(b -> b.defaultBlockState()).orElse(Blocks.CHEST.defaultBlockState()), 2);
+                RandomizableContainer.setBlockEntityLootTable(level, level.getRandom(), at,
+                        ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(com.ascensiondungeons.outbreak.ChestRarity.RARE.lootTable())));
             }
         }
     }

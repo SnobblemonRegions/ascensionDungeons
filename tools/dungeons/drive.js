@@ -7,6 +7,11 @@ const bot = mineflayer.createBot({ host: '127.0.0.1', port: Number(port), userna
 bot.on('messagestr', (m) => { if (m && m.trim()) console.log('CHAT ' + m); });
 bot.on('error', (e) => console.log('ERROR ' + e.message));
 bot.on('kicked', (r) => console.log('KICKED ' + JSON.stringify(r)));
+bot.on('spawn', () => {
+  // Scripted mechanics tests use server teleports. Disable autonomous movement
+  // only for that fixture so stale client physics cannot undo a teleport.
+  if (process.env.CF_STATIC_BOT === '1') bot.physicsEnabled = false;
+});
 bot.once('spawn', () => { console.log('SPAWN'); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function run(c) {

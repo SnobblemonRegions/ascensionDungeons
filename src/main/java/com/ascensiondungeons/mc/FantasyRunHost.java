@@ -36,6 +36,26 @@ public final class FantasyRunHost implements RunHost {
 
     private record ReturnPoint(ResourceKey<Level> dimension, double x, double y, double z, float yRot, float xRot) {}
 
+    /**
+     * Cobblemon's own spawner ignores {@code doMobSpawning}: it has its own rule. Left on, a run level fills with the biome's wild
+     * Pokémon (Patrat and Nymble in a Ghost dive), which the dive's combat then sets on players. Looked up by name so the mod still
+     * runs without Cobblemon. Only the rule of this level is changed, never the overworld's.
+     */
+    @SuppressWarnings("unchecked")
+    private static void noNaturalPokemon(RuntimeWorldConfig config) {
+        final net.minecraft.world.level.GameRules.Key<?>[] found = {null};
+        net.minecraft.world.level.GameRules.visitGameRuleTypes(new net.minecraft.world.level.GameRules.GameRuleTypeVisitor() {
+            @Override
+            public <T extends net.minecraft.world.level.GameRules.Value<T>> void visit(net.minecraft.world.level.GameRules.Key<T> key,
+                                                                                       net.minecraft.world.level.GameRules.Type<T> type) {
+                if (key.getId().equals(POKEMON_SPAWNING_RULE)) found[0] = key;
+            }
+        });
+        if (found[0] != null) config.setGameRule((net.minecraft.world.level.GameRules.Key<net.minecraft.world.level.GameRules.BooleanValue>) found[0], false);
+    }
+
+    static final String POKEMON_SPAWNING_RULE = "doPokemonSpawning";
+
     private static final class RunLevel {
         final RuntimeWorldHandle handle;
         final ServerLevel level;
@@ -143,6 +163,7 @@ public final class FantasyRunHost implements RunHost {
                 .setGameRule(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING, false)
                 .setGameRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT, false)
                 .setGameRule(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE, false);
+        noNaturalPokemon(config);
         RuntimeWorldHandle handle = Fantasy.get(server).openTemporaryWorld(config);
         RunLevel rl = new RunLevel(handle, prewarm, null, null);
         rl.au = generator;
@@ -173,6 +194,7 @@ public final class FantasyRunHost implements RunHost {
                 .setGameRule(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING, false)
                 .setGameRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT, false)
                 .setGameRule(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE, false);
+        noNaturalPokemon(config);
         RuntimeWorldHandle handle = Fantasy.get(server).openTemporaryWorld(config);
         RunLevel rl = new RunLevel(handle, prewarm, null, null);
         rl.cf = generator;
@@ -218,6 +240,8 @@ public final class FantasyRunHost implements RunHost {
         if (rl == null || p == null) return false;
         if (p.serverLevel() != rl.level) {
             rl.returns.putIfAbsent(player, new ReturnPoint(p.serverLevel().dimension(), p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()));
+            // Kept on disk too: a player who logs off in here is sent back at their next login, after this level is gone.
+            ReturnStore.of(server).putIfAbsent(player, new ReturnStore.Point(p.serverLevel().dimension(), p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()));
             int[] e = rl.au != null ? new int[] {rl.au.worldEntry().getX(), rl.au.worldEntry().getY(), rl.au.worldEntry().getZ()} : rl.cf != null ? new int[] {rl.cf.worldEntry().getX(), rl.cf.worldEntry().getY(), rl.cf.worldEntry().getZ()}
                     : rl.typePlan == null ? rl.grid.entry() : run.bossPhase() ? rl.typePlan.staging() : rl.typePlan.entry();
             BlockPos spawn = new BlockPos(e[0], e[1], e[2]);
@@ -283,6 +307,10 @@ public final class FantasyRunHost implements RunHost {
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private void returnTo(ServerPlayer p, ReturnPoint rp) {
+        teleportHome(p, rp == null ? ReturnStore.of(server).get(p.getUUID()) : new ReturnStore.Point(rp.dimension(), rp.x(), rp.y(), rp.z(), rp.yRot(), rp.xRot()));
+    }
+
+    private void teleportHome(ServerPlayer p, ReturnStore.Point rp) {
         ServerLevel target = rp == null ? null : server.getLevel(rp.dimension());
         if (target == null) {
             // Return point lost (offline at the time, or its dimension is gone): fall back to the overworld spawn.
@@ -292,6 +320,29 @@ public final class FantasyRunHost implements RunHost {
         } else {
             p.teleportTo(target, rp.x(), rp.y(), rp.z(), rp.yRot(), rp.xRot());
         }
+        ReturnStore.of(server).remove(p.getUUID());
+    }
+
+    /**
+     * At login: a player who logged off inside a run is out of it (the run marks them LEFT and never lets them back in), and its level
+     * may already be deleted, in which case the game has put them in the overworld at the run level's coordinates. Send them back to
+     * where they stood before the run. True when they were moved.
+     */
+    /** True for a level this host opened for a run. */
+    public boolean isRunLevel(net.minecraft.world.level.Level level) {
+        for (RunLevel rl : levels.values()) if (rl.level == level) return true;
+        return false;
+    }
+
+    public boolean returnAtLogin(ServerPlayer p) {
+        ReturnStore store = ReturnStore.of(server);
+        ReturnStore.Point rp = store.get(p.getUUID());
+        if (rp == null) return false;
+        for (RunLevel rl : levels.values()) rl.returns.remove(p.getUUID());
+        teleportHome(p, rp);
+        com.ascensiondungeons.AscensionDungeonsLog.LOG.info("{} logged in after leaving a run: sent back to {} {} {} {}", p.getGameProfile().getName(),
+                rp.dimension().location(), (int) rp.x(), (int) rp.y(), (int) rp.z());
+        return true;
     }
 
     private static void releasePrewarm(RunLevel rl) {

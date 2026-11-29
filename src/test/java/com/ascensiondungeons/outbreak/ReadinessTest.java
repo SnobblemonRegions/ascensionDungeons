@@ -26,16 +26,14 @@ class ReadinessTest {
     }
 
     @Test
-    void noTeamAFaintedTeamAndAWeakTeamAreEachNamed() {
+    void noTeamAndAFaintedTeamAreEachNamedButALowTeamIsFine() {
         Verdict none = Readiness.assess(NORMAL, new Team(true, new int[0], 0, 30), false, NORMAL);
         assertEquals(List.of(Concern.NO_POKEMON), none.concerns());
         assertTrue(none.lines().get(0).contains("no Pokémon"));
         Verdict fainted = Readiness.assess(NORMAL, new Team(true, new int[0], 3, 30), false, NORMAL);
         assertEquals(List.of(Concern.ALL_FAINTED), fainted.concerns());
-        Verdict weak = Readiness.assess(NORMAL, team(5, 9), false, NORMAL);
-        assertEquals(List.of(Concern.UNDER_LEVELLED), weak.concerns());
-        assertEquals("Your strongest Pokémon is level 9. Enemies here start at level 12 and reach 30.", weak.lines().get(0));
-        assertTrue(Readiness.assess(NORMAL, team(12), false, NORMAL).ready(), "level with the weakest enemies is enough to try");
+        // enemies follow the team's own level, so a low team is never turned away for it
+        assertTrue(Readiness.assess(NORMAL, team(5, 9), false, NORMAL).ready(), "a low team meets low enemies");
         // one strong Pokémon among fainted ones is still a team
         assertTrue(Readiness.assess(NORMAL, new Team(true, new int[] {40}, 5, 30), false, NORMAL).ready());
     }
@@ -62,8 +60,8 @@ class ReadinessTest {
         assertTrue(Readiness.assess(WATER, team(40), true, null).ready(), "nothing to recommend, nothing said");
         // several concerns come in a fixed order, each with its line
         Verdict many = Readiness.assess(DRAGON, new Team(true, new int[] {3}, 0, 0), true, NORMAL);
-        assertEquals(List.of(Concern.UNDER_LEVELLED, Concern.INVENTORY_FULL, Concern.HIGH_TIER_FIRST_DIVE), many.concerns());
-        assertEquals(3, many.lines().size());
+        assertEquals(List.of(Concern.INVENTORY_FULL, Concern.HIGH_TIER_FIRST_DIVE), many.concerns());
+        assertEquals(2, many.lines().size());
     }
 
     @Test

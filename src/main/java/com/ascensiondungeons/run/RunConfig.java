@@ -29,6 +29,8 @@ public final class RunConfig {
     public int chunksPerTick = 4;
     /** Ticks a level may take to delete before the run is flagged CLEANUP_FAILED. */
     public int cleanupTimeoutTicks = 20 * 30;
+    /** Ticks a player who disconnects inside a run may take to log back in and carry on; 0 means a disconnect is leaving. */
+    public int disconnectGraceTicks = 20 * 120;
 
     // ---- world ----
     public int districtRadius = 3;
@@ -71,6 +73,31 @@ public final class RunConfig {
     public double combatDamageMultiplier = 1.0;
     public double moveCooldownBaseSeconds = 2.0;
     public double moveCooldownSecondsPerPower = 0.02;
+    /** Multiplies the damage the dungeon's own Pokémon deal (0 to 10). */
+    public double enemyDamageMultiplier = 1.0;
+    /** Multiplies the damage the players' Pokémon deal (0 to 10). */
+    public double partnerDamageMultiplier = 1.0;
+    /** Multiplies the dungeon's Pokémon's move cooldowns (0.25 to 4): above 1, each of their moves comes round more slowly. Their pace is set by enemyMinActionTicks. */
+    public double enemyCooldownScale = 1.0;
+    /** Multiplies the players' Pokémon's move cooldowns (0.25 to 4). */
+    public double partnerCooldownScale = 1.0;
+    /** The most Swift Strike percent a dungeon Pokémon's pace counts (0 to 200). */
+    public int enemySwiftCapPercent = 25;
+    /**
+     * The fewest ticks between two actions of a dungeon Pokémon (8 to 200; 20 is one second). The pause between their attacks is the
+     * player's window to dodge, swap or strike back, so it is well above a partner's one second.
+     */
+    public int enemyMinActionTicks = 50;
+    /**
+     * Scales how fast the dungeon's Pokémon move (0.2 to 2; 1 is Cobblemon's own speed). Below 1 a player can outpace a charge, kite a
+     * ranged attacker or reach cover; Cobblemon's walk speeds were made for the overworld, not for a chase in a corridor.
+     */
+    public double enemyMoveSpeedScale = 0.6;
+
+    /** The per-side combat settings above, checked. */
+    public CombatTuning combatTuning() {
+        return new CombatTuning(enemyDamageMultiplier, partnerDamageMultiplier, enemyCooldownScale, partnerCooldownScale, enemySwiftCapPercent, enemyMinActionTicks);
+    }
 
     /** Throws if a value would break the run state machine; fills in gaps a hand-edited file may have left. */
     public void validate() {
@@ -84,6 +111,7 @@ public final class RunConfig {
         if (maxQueuedRuns < 0) throw new IllegalStateException("maxQueuedRuns must not be negative");
         if (chunksPerTick < 1) throw new IllegalStateException("chunksPerTick must be at least 1");
         if (cleanupTimeoutTicks < 20) throw new IllegalStateException("cleanupTimeoutTicks must be at least 20");
+        if (disconnectGraceTicks < 0) throw new IllegalStateException("disconnectGraceTicks must not be negative");
         if (districtRadius < 1) throw new IllegalStateException("districtRadius must be at least 1");
         if (borderRadius < 16) throw new IllegalStateException("borderRadius must be at least 16");
         if (prewarmRadiusChunks < 0) throw new IllegalStateException("prewarmRadiusChunks must not be negative");
@@ -92,8 +120,12 @@ public final class RunConfig {
         if (raidBossLevel < 1 || raidBossLevel > 100) throw new IllegalStateException("raidBossLevel must be 1-100");
         if (raidActivationSeconds < 1) throw new IllegalStateException("raidActivationSeconds must be at least 1");
         if (raidRetryTicks < 1) throw new IllegalStateException("raidRetryTicks must be at least 1");
-        if (combatFaintSeconds < 0 || combatDamageMultiplier < 0 || moveCooldownBaseSeconds < 0 || moveCooldownSecondsPerPower < 0)
-            throw new IllegalStateException("combat values must not be negative");
+        for (double v : new double[] {combatDamageMultiplier, moveCooldownBaseSeconds, moveCooldownSecondsPerPower})
+            if (!Double.isFinite(v) || v < 0) throw new IllegalArgumentException("combat values must be finite and not negative");
+        if (combatFaintSeconds < 0) throw new IllegalArgumentException("combatFaintSeconds must not be negative");
+        combatTuning();                                          // throws on any out-of-range per-side setting
+        if (!Double.isFinite(enemyMoveSpeedScale) || enemyMoveSpeedScale < 0.2 || enemyMoveSpeedScale > 2)
+            throw new IllegalArgumentException("enemyMoveSpeedScale must be 0.2-2, was " + enemyMoveSpeedScale);
         if (spawns == null) spawns = defaultSpawns();
         if (raidBosses == null) raidBosses = defaultRaidBosses();
     }

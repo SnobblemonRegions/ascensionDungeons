@@ -17,6 +17,7 @@
   "suggests": {
     "cobbleraids": "*",
     "cobblemon": "*",
-    "ascensionlib": "*"
+    "ascensionlib": "*",
+    "polymer-core": "*"
   }
 }

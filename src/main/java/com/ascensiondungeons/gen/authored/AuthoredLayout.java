@@ -100,7 +100,14 @@ public final class AuthoredLayout {
             try (InputStream o = AuthoredLayout.class.getResourceAsStream(base + "outbreak.json")) {
                 if (o != null) outbreak = new Gson().fromJson(new InputStreamReader(o, StandardCharsets.UTF_8), JsonObject.class);
             }
-            return new AuthoredLayout(schem, data, outbreak);
+            // Hand-designed rooms for this dungeon's Depths, when it has them; without the file the stock room shapes are used.
+            java.util.List<com.ascensiondungeons.gen.depths.RoomTemplate> rooms = java.util.List.of();
+            try (InputStream t = AuthoredLayout.class.getResourceAsStream(base + "depths_rooms.json")) {
+                if (t != null) rooms = com.ascensiondungeons.gen.depths.RoomTemplate.parseAll(new Gson().fromJson(new InputStreamReader(t, StandardCharsets.UTF_8), JsonObject.class));
+            }
+            AuthoredLayout loaded = new AuthoredLayout(schem, data, outbreak);
+            loaded.depthsRooms = rooms;
+            return loaded;
         } catch (IOException e) {
             throw new IllegalStateException("Cannot load dungeon " + id, e);
         }
@@ -154,6 +161,7 @@ public final class AuthoredLayout {
     private final java.util.LinkedHashMap<Long, com.ascensiondungeons.gen.depths.Depths> depthsCache = new java.util.LinkedHashMap<>();
     private final Map<Long, Room[]> depthRoomCache = new HashMap<>();
     private String[] depthsPalette;
+    private java.util.List<com.ascensiondungeons.gen.depths.RoomTemplate> depthsRooms = java.util.List.of();
 
     /** Whether this dungeon has procedural Depths ({@code depths} in its outbreak.json). */
     public boolean hasDepths() { return outbreak != null && Jx.o(outbreak, "depths") != null; }
@@ -213,7 +221,7 @@ public final class AuthoredLayout {
         com.ascensiondungeons.gen.depths.Depths d = depthsCache.get(seed);
         if (d == null) {
             // A maze joined by a tunnel has a doorway in its near wall; a detached one is sealed.
-            d = com.ascensiondungeons.gen.depths.Depths.generate(seed, depthsParams(), link().physical() ? link().halfWidth() : -1);
+            d = com.ascensiondungeons.gen.depths.Depths.generate(seed, depthsParams(), link().physical() ? link().halfWidth() : -1, depthsRooms);
             depthsCache.put(seed, d);
             if (depthsCache.size() > 6) {                       // a handful of live runs at most
                 Long oldest = depthsCache.keySet().iterator().next();
@@ -254,6 +262,11 @@ public final class AuthoredLayout {
             depthRoomCache.put(seed, cached);
             return cached;
         }
+    }
+
+    private Room roomById(long seed, String id) {
+        for (Room r : rooms(seed)) if (r.id.equals(id)) return r;
+        return null;
     }
 
     public Room roomAt(long seed, int x, int y, int z) {
@@ -449,6 +462,14 @@ public final class AuthoredLayout {
         return d == null || r == null ? 0 : com.ascensiondungeons.outbreak.DepthBands.band(r.depth(), d.maxDepth());
     }
 
+    private final java.util.Map<Long, java.util.List<com.ascensiondungeons.outbreak.Attractions.Spot>> attractionCache = new java.util.HashMap<>();
+
+    /** The dive's attractions (merchant, shrine, pearls, valve puzzles), planned with the features; empty where none are set. */
+    public synchronized java.util.List<com.ascensiondungeons.outbreak.Attractions.Spot> attractions(long seed) {
+        features(seed);
+        return attractionCache.getOrDefault(seed, java.util.List.of());
+    }
+
     /**
      * Where this run's Outbreak features go, from its seed: empty when the dungeon has no {@code outbreak.json}. The chunk
      * generator places the blocks and the dive runs them, and both call this, so it must stay a pure function of the seed.
@@ -519,6 +540,24 @@ public final class AuthoredLayout {
                 }
             }
             pieceCache.put(seed, pieces);
+            // Attractions (merchant, shrine, pearls, valve puzzles): only where the dungeon asks for them, clear of everything above.
+            JsonObject at = Jx.o(outbreak, "attractions");
+            var attractionCounts = new com.ascensiondungeons.outbreak.Attractions.Counts(Jx.d(at, "merchantChance", 0), Jx.i(at, "shrines", 0),
+                    Jx.i(at, "pearls", 0), Jx.i(at, "valvePuzzles", 0), Jx.i(at, "valves", 3));
+            java.util.List<int[]> allTaken = new java.util.ArrayList<>();
+            for (var p : plan) allTaken.add(p.cell());
+            // They belong to the Depths (the merchant "hiding down here", pearls "around the Depths"); the authored rooms upstairs
+            // keep their own design. A dungeon whose Depths offer no room at all falls back to every room.
+            java.util.List<com.ascensiondungeons.outbreak.FeaturePlanner.Room> deepOnly = new java.util.ArrayList<>();
+            for (var r : rooms) if (inDepths(roomById(seed, r.id()))) deepOnly.add(r);
+            // A room's cells are only a sample of its floor; a valve tank needs to see the floor all round it.
+            com.ascensiondungeons.outbreak.Attractions.Floor floor = (roomId, c) -> {
+                Room here = roomAt(seed, c[0], c[1], c[2]);
+                return here != null && here.id.equals(roomId) && airAt(depths, c[0], c[1], c[2]) && airAt(depths, c[0], c[1] + 1, c[2])
+                        && !airAt(depths, c[0], c[1] - 1, c[2]) && !reserved(c, boxes, points);
+            };
+            attractionCache.put(seed, java.util.List.copyOf(com.ascensiondungeons.outbreak.Attractions.plan(deepOnly.isEmpty() ? rooms : deepOnly,
+                    home == null ? "" : home.id, attractionCounts, seed, allTaken, floor)));
             cached = java.util.List.copyOf(plan);
             featureCache.put(seed, cached);
             return cached;

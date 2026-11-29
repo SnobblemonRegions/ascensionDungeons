@@ -12,6 +12,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -27,6 +31,7 @@ import net.minecraft.world.level.Level;
  */
 public final class RunLoot {
     public static final String RUN_TAG = "ascension_run";
+    public static final String DIVE_ONLY_TAG = "ascension_dive_only";
 
     /** Told when a player's per-player chest loot is rolled inside a dive. */
     public interface ChestListener { void looted(UUID run, ServerPlayer player, BlockPos chest); }
@@ -55,10 +60,38 @@ public final class RunLoot {
         return f == null || dimension == null ? null : f.apply(dimension);
     }
 
-    /** Marks the stack as loot of this run, keeping any custom data it already has. */
+    /** The two lines every looted item carries while it is at risk (capsules say it their own way). */
+    static final String WARNING = "\u26A0 Dive loot \u00b7 at risk", WARNING_HINT = "Bank it at a checkpoint or carry it out.";
+
+    /**
+     * Marks the stack as loot of this run, keeping any custom data it already has, and adds the at-risk lines to its tooltip.
+     * Every stack of a run gets the same lines, so marked loot still stacks with marked loot.
+     */
     public static void tag(ItemStack stack, UUID runId) {
         if (stack.isEmpty()) return;
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putString(RUN_TAG, runId.toString()));
+        if (Capsules.read(stack) != null) return;
+        ItemLore lore = stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY);
+        if (hasWarning(lore)) return;
+        List<Component> lines = new ArrayList<>(lore.lines());
+        Style plain = Style.EMPTY.withItalic(false);
+        lines.add(Component.literal(WARNING).withStyle(plain.withColor(ChatFormatting.YELLOW)));
+        lines.add(Component.literal(WARNING_HINT).withStyle(plain.withColor(ChatFormatting.GRAY)));
+        stack.set(DataComponents.LORE, new ItemLore(lines));
+    }
+
+    private static boolean hasWarning(ItemLore lore) {
+        List<Component> l = lore.lines();
+        return l.size() >= 2 && WARNING.equals(l.get(l.size() - 2).getString()) && WARNING_HINT.equals(l.get(l.size() - 1).getString());
+    }
+
+    /** Takes the at-risk lines off again, and the lore with them when nothing else was there. */
+    private static void unwarn(ItemStack stack) {
+        ItemLore lore = stack.get(DataComponents.LORE);
+        if (lore == null || !hasWarning(lore)) return;
+        List<Component> lines = lore.lines().subList(0, lore.lines().size() - 2);
+        if (lines.isEmpty()) stack.remove(DataComponents.LORE);
+        else stack.set(DataComponents.LORE, new ItemLore(new ArrayList<>(lines)));
     }
 
     /** The run this stack was looted in, or null. */
@@ -78,6 +111,7 @@ public final class RunLoot {
         if (stack.isEmpty()) return;
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null || !data.contains(RUN_TAG)) return;
+        unwarn(stack);
         CompoundTag tag = data.copyTag();
         tag.remove(RUN_TAG);
         if (tag.isEmpty()) stack.remove(DataComponents.CUSTOM_DATA);
@@ -99,7 +133,39 @@ public final class RunLoot {
      * that died with a server crash. {@code live} answers whether the player is still inside that run.
      */
     public static int sweep(ServerPlayer player, Predicate<UUID> live) {
-        return apply(player, s -> { UUID r = runOf(s); return r != null && !live.test(r); }, true);
+        return apply(player, s -> {
+            UUID r = runOf(s);
+            if (r == null) r = diveOnlyRun(s);              // bought with essence, then banked: still never outlives its dive
+            return r != null && !live.test(r);
+        }, true);
+    }
+
+    /**
+     * Marks a stack as usable only inside this dive (bought with essence, which itself never leaves a dive). It is also run loot, so a
+     * knock-out takes it like any other; unlike run loot, banking or extracting does not free it: {@link #stripDiveOnly} removes it when
+     * the player's dive ends, and the login sweep does if they were away.
+     */
+    public static void markDiveOnly(ItemStack stack, UUID runId) {
+        if (stack.isEmpty()) return;
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putString(DIVE_ONLY_TAG, runId.toString()));
+        ItemLore lore = stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY);
+        List<Component> lines = new ArrayList<>(lore.lines());
+        lines.add(Component.literal("Dive only · gone when the dive ends").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.AQUA)));
+        stack.set(DataComponents.LORE, new ItemLore(lines));
+        tag(stack, runId);
+    }
+
+    public static UUID diveOnlyRun(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || !data.contains(DIVE_ONLY_TAG)) return null;
+        try { return UUID.fromString(data.copyTag().getString(DIVE_ONLY_TAG)); }
+        catch (IllegalArgumentException e) { return null; }
+    }
+
+    /** The player's dive is over: whatever they bought in it goes, wherever they put it. Returns how many stacks. */
+    public static int stripDiveOnly(ServerPlayer player, UUID run) {
+        return apply(player, s -> run.equals(diveOnlyRun(s)), true);
     }
 
     /**
@@ -214,7 +280,7 @@ public final class RunLoot {
         if (remove) return ItemStack.EMPTY;
         ItemStack copy = s.copy();
         clear(copy);
-        return copy;
+        return Capsules.cleared(copy);                          // a capsule clears: the Pokémon shows
     }
 
     /** Bundles and shulker boxes: the same rule for what is inside them. Returns how many inner stacks changed. */

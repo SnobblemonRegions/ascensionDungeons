@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "ascensiondungeons:block/dungeon/water_wall_deep"
+  }
+}

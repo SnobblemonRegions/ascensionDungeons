@@ -38,7 +38,7 @@ public final class Readiness {
         public int strongest() { int best = 0; for (int l : levels) best = Math.max(best, l); return best; }
     }
 
-    public enum Concern { NO_POKEMON, ALL_FAINTED, UNDER_LEVELLED, INVENTORY_FULL, HIGH_TIER_FIRST_DIVE, HARD_FIRST_DIVE }
+    public enum Concern { NO_POKEMON, ALL_FAINTED, INVENTORY_FULL, HIGH_TIER_FIRST_DIVE, HARD_FIRST_DIVE }
 
     /** Fewer free slots than this and loot will not fit. */
     public static final int ROOM_WANTED = 6;
@@ -75,10 +75,8 @@ public final class Readiness {
             } else if (team.levels().length == 0) {
                 concerns.add(Concern.ALL_FAINTED);
                 lines.add("All your Pokémon have fainted. Heal them before you go in.");
-            } else if (team.strongest() < card.minLevel()) {
-                concerns.add(Concern.UNDER_LEVELLED);
-                lines.add("Your strongest Pokémon is level " + team.strongest() + ". Enemies here start at level " + card.minLevel() + " and reach " + card.maxLevel() + ".");
             }
+            // No level check: a dive's enemies follow the party's own Pokémon (TeamLevels), so no team is too weak to go in.
         }
         if (team.freeSlots() < ROOM_WANTED) {
             concerns.add(Concern.INVENTORY_FULL);

@@ -7,8 +7,10 @@ item display that shows it hides the real Lootr chest underneath. The front of a
 The server shows a model with an item_display holding minecraft:popped_chorus_fruit with custom_model_data = the ids below
 (ChestRarity.modelId in the mod; keep the two in step).
 """
-import json, os, random, sys
+import json, math, os, random, sys
 from PIL import Image, ImageDraw
+
+import chest_paint as cp
 
 TILE = 16
 ATLAS = 64  # 4 x 4 tiles
@@ -92,7 +94,9 @@ def atlas(tiles):
     return im
 
 # ---- geometry ----------------------------------------------------------------------------------------------------
-def box(x1, y1, z1, x2, y2, z2, tile): return (x1, y1, z1, x2, y2, z2, tile)
+def box(x1, y1, z1, x2, y2, z2, tile, fit=False):
+    """A box of one tile. With fit, every face shows the whole tile (for a gauge or a gem); otherwise two pixels to a unit from the corner."""
+    return (x1, y1, z1, x2, y2, z2, tile, fit)
 
 def chest_body(body=0, lid=1, lid_h=5.0, stepped=False):
     b = [box(0.5, 0, 0.5, 15.5, 9.5, 15.5, body), box(0.5, 9.5, 0.5, 15.5, 9.5 + lid_h - (2.5 if stepped else 0), 15.5, lid)]
@@ -170,6 +174,21 @@ def designs():
                                    chest_body() + [box(0.2, 8.9, 0.2, 15.8, 10.1, 15.8, 2)] + growth(3, 3 + 4 * i, 100 + i) + latch(3, 3, 3, 7))
     return out
 
+# ---- per-type chests -----------------------------------------------------------------------------------------------
+# Each dungeon type with chests of its own gets a block of TYPE_BLOCK numbers, in the order of TYPES (ChestLook.TYPES in the mod; only
+# ever append). Within a block the slots are in the order of SLOTS (ChestLook.slot).
+TYPES = ['water']
+TYPE_BASE, TYPE_BLOCK = 9200, 20
+SLOTS = ['common', 'uncommon', 'rare', 'epic', 'timer_sealed', 'timer_open', 'strongbox',
+         'outbreak_common', 'outbreak_uncommon', 'outbreak_rare', 'outbreak_epic']
+
+def water_designs():
+    """Water's eleven chests are the Halloween vault reskinned (chest_vault.py: one shared shape, one atlas per slot); this gives them their
+    model numbers. The 'vault' marker in place of boxes makes main() write a small child model of the shared shape."""
+    import chest_vault
+    base = TYPE_BASE + TYPE_BLOCK * TYPES.index('water')
+    return {'water_' + slot: (base + SLOTS.index(slot), tex, marker) for slot, (tex, marker) in chest_vault.designs().items()}
+
 # ---- model json --------------------------------------------------------------------------------------------------
 def face_uv(tile, w, h):
     tx, ty = (tile % 4) * 4.0, (tile // 4) * 4.0
@@ -177,10 +196,15 @@ def face_uv(tile, w, h):
 
 def model(name, boxes):
     els = []
-    for (x1, y1, z1, x2, y2, z2, t) in boxes:
+    for me in boxes:
+        (x1, y1, z1, x2, y2, z2, t, fit), rot = me[:8], (me[8] if len(me) > 8 else None)
         dx, dy, dz = x2 - x1, y2 - y1, z2 - z1
+        if fit: dx = dy = dz = 16                    # the whole tile on every face
         faces = {'north': face_uv(t, dx, dy), 'south': face_uv(t, dx, dy), 'east': face_uv(t, dz, dy), 'west': face_uv(t, dz, dy), 'up': face_uv(t, dx, dz), 'down': face_uv(t, dx, dz)}
-        els.append({'from': [x1, y1, z1], 'to': [x2, y2, z2], 'faces': {k: {'uv': v, 'texture': '#0'} for k, v in faces.items()}})
+        el = {'from': [x1, y1, z1], 'to': [x2, y2, z2], 'faces': {k: {'uv': v, 'texture': '#0'} for k, v in faces.items()}}
+        if rot and rot[0]:      # (angle, y, z): tilted about the x axis through (8, y, z); the game allows only multiples of 22.5 up to 45
+            el['rotation'] = {'angle': rot[0], 'axis': 'x', 'origin': [8, rot[1], rot[2]]}
+        els.append(el)
     tex = 'ascensiondungeons:block/chest/' + name
     return {'textures': {'0': tex, 'particle': tex}, 'elements': els}
 
@@ -197,37 +221,48 @@ def preview(all_designs, path, scale=7):
             X, Z = 16 - z, 16 - x      # look at the north (front) and west faces
             return (ox + (X - Z) * 0.866 * scale, oy + (X + Z) * 0.5 * scale - y * scale + 6 * scale)
         px = tex.convert('RGB').load()
-        def texel(t, u, v): return px[(t % 4) * TILE + int(u) % TILE, (t // 4) * TILE + int(v) % TILE]
+        ts = tex.width // 4
+        def texel(t, u, v, me):
+            if me[7]: u, v = u / max(me[3] - me[0], me[5] - me[2], 1e-6) * 16, v / max(me[4] - me[1], 1e-6) * 16
+            return px[(t % 4) * ts + int(u * ts / 16) % ts, (t // 4) * ts + int(v * ts / 16) % ts]
         def hidden(x, y, z, me):
             # A texel is not drawn when the point just outside it lies inside another box (the face is buried).
             for b in boxes:
+                if len(b) > 8 and b[8] and b[8][0]: continue          # a tilted plate: its bounding box would hide too much
                 if b is not me and b[0] < x < b[3] and b[1] < y < b[4] and b[2] < z < b[5]: return True
             return False
         for me in sorted(boxes, key=lambda b: -(b[0] + b[3]) / 2 - (b[2] + b[5]) / 2 + (b[1] + b[4]) / 2 * 0.001 + (b[4]) * 0.5):
-            (x1, y1, z1, x2, y2, z2, t) = me
+            (x1, y1, z1, x2, y2, z2, t, _fit) = me[:8]
+            rot = me[8] if len(me) > 8 and me[8] and me[8][0] else None
+            step = 16.0 / ts if ts > 16 else 1.0
+            def tilt(p):
+                if rot is None: return p
+                a = math.radians(rot[0]); dy_, dz_ = p[1] - rot[1], p[2] - rot[2]
+                return (p[0], rot[1] + dy_ * math.cos(a) - dz_ * math.sin(a), rot[2] + dy_ * math.sin(a) + dz_ * math.cos(a))
             def quad(pts, c, probe):
-                if not hidden(probe[0], probe[1], probe[2], me): d.polygon([proj(*p) for p in pts], fill=c)
-            step = 1.0
+                if rot is None and hidden(probe[0], probe[1], probe[2], me): return
+                if rot is not None: c = shade(c, 0.9 + 0.1 * math.cos(math.radians(rot[0])))
+                d.polygon([proj(*tilt(p)) for p in pts], fill=c)
             x = x1
             while x < x2:                      # top
                 z = z1
                 while z < z2:
                     xe, ze = min(x2, x + step), min(z2, z + step)
-                    quad([(x, y2, z), (xe, y2, z), (xe, y2, ze), (x, y2, ze)], texel(t, x - x1, z - z1), ((x + xe) / 2, y2 + 0.05, (z + ze) / 2)); z += step
+                    quad([(x, y2, z), (xe, y2, z), (xe, y2, ze), (x, y2, ze)], texel(t, x - x1, z - z1, me), ((x + xe) / 2, y2 + 0.05, (z + ze) / 2)); z += step
                 x += step
             x = x1
             while x < x2:                      # north (front)
                 y = y1
                 while y < y2:
                     xe, ye = min(x2, x + step), min(y2, y + step)
-                    quad([(x, y, z1), (xe, y, z1), (xe, ye, z1), (x, ye, z1)], shade(texel(t, x - x1, y2 - y - 1), 0.82), ((x + xe) / 2, (y + ye) / 2, z1 - 0.05)); y += step
+                    quad([(x, y, z1), (xe, y, z1), (xe, ye, z1), (x, ye, z1)], shade(texel(t, x - x1, y2 - y - 1, me), 0.82), ((x + xe) / 2, (y + ye) / 2, z1 - 0.05)); y += step
                 x += step
             z = z1
             while z < z2:                      # west
                 y = y1
                 while y < y2:
                     ze, ye = min(z2, z + step), min(y2, y + step)
-                    quad([(x1, y, z), (x1, y, ze), (x1, ye, ze), (x1, ye, z)], shade(texel(t, z - z1, y2 - y - 1), 0.62), (x1 - 0.05, (y + ye) / 2, (z + ze) / 2)); y += step
+                    quad([(x1, y, z), (x1, y, ze), (x1, ye, ze), (x1, ye, z)], shade(texel(t, z - z1, y2 - y - 1, me), 0.62), (x1 - 0.05, (y + ye) / 2, (z + ze) / 2)); y += step
                 z += step
         d.text((ox - cell // 2 + 6, (n // cols) * cell + 4), '%s  (%d)' % (name, mid), fill=(230, 230, 230))
     img.save(path)
@@ -235,20 +270,50 @@ def preview(all_designs, path, scale=7):
 def main():
     pack = sys.argv[1]
     ds = designs()
+    ds.update(water_designs())
     os.makedirs(os.path.join(pack, 'assets/ascensiondungeons/textures/block/chest'), exist_ok=True)
     os.makedirs(os.path.join(pack, 'assets/ascensiondungeons/models/chest'), exist_ok=True)
     os.makedirs(os.path.join(pack, 'assets/minecraft/models/item'), exist_ok=True)
     overrides = []
+    import chest_vault, types_water
+    seen = set()
+    for name, (mid, tex, boxes) in ds.items():             # one shape file per variant (chests that look alike share one)
+        if isinstance(boxes, str) and boxes.startswith('vault:') and boxes not in seen:
+            seen.add(boxes)
+            slot = name.split('_', 1)[1]
+            with open(os.path.join(pack, 'assets/ascensiondungeons/models/chest', 'vault_shape_' + boxes[6:] + '.json'), 'w') as f:
+                json.dump(chest_vault.shape(types_water.parts(slot)), f, separators=(',', ':'))
     for name, (mid, tex, boxes) in ds.items():
         tex.save(os.path.join(pack, 'assets/ascensiondungeons/textures/block/chest', name + '.png'))
-        with open(os.path.join(pack, 'assets/ascensiondungeons/models/chest', name + '.json'), 'w') as f: json.dump(model(name, boxes), f, separators=(',', ':'))
+        if isinstance(boxes, str):
+            tx = 'ascensiondungeons:block/chest/' + name
+            mdl = {'parent': chest_vault.SHAPE + boxes[6:], 'textures': {'0': tx, 'particle': tx}}
+        else:
+            mdl = model(name, boxes)
+        with open(os.path.join(pack, 'assets/ascensiondungeons/models/chest', name + '.json'), 'w') as f: json.dump(mdl, f, separators=(',', ':'))
         overrides.append({'predicate': {'custom_model_data': mid}, 'model': 'ascensiondungeons:chest/' + name})
+    import sovereign                                      # the animated Golden Sovereign Vault: four parts, and its baked animations for the server
+    rig = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/main/resources/data/ascensiondungeons/chest_rig/golden_sovereign.json')
+    overrides += sovereign.write_pack(pack, rig)
+    import chest_gui                                      # the themed chest screens (a font glyph per dungeon type)
+    chest_gui.write(pack)
+    import rigkit, qa_rigs                                # the animated Water chests: 8 model numbers per rig from 9910, in a fixed order
+    rig_dir = os.path.dirname(rig)
+    nid = 9910
+    for d in qa_rigs.designs():
+        _, ov = rigkit.write(d, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'water'), pack, rig_dir, nid)
+        overrides += ov
+        nid += 8
     overrides.sort(key=lambda o: o['predicate']['custom_model_data'])
     with open(os.path.join(pack, 'assets/minecraft/models/item/popped_chorus_fruit.json'), 'w') as f:
         json.dump({'parent': 'minecraft:item/generated', 'textures': {'layer0': 'minecraft:item/popped_chorus_fruit'}, 'overrides': overrides}, f, indent=2)
     with open(os.path.join(pack, 'pack.mcmeta'), 'w') as f:
         json.dump({'pack': {'pack_format': 34, 'description': 'Ascension Dungeons: Outbreak chest models'}}, f, indent=2)
-    if len(sys.argv) > 2: preview(ds, sys.argv[2])
+    if len(sys.argv) > 2: preview({k: v for k, v in ds.items() if not isinstance(v[2], str)}, sys.argv[2])
+    if len(sys.argv) > 3:
+        import vault_preview, types_water
+        ents = [(k, v[1], chest_vault.shape(types_water.parts(k.split('_', 1)[1]))) for k, v in ds.items() if isinstance(v[2], str)]
+        vault_preview.sheet(None, ents, sys.argv[3], cols=4, cell=(430, 400), px=26, centre=(8, 8, 8))
     print('wrote', len(ds), 'chest models:', ', '.join('%s=%d' % (n, v[0]) for n, v in ds.items()))
 
 if __name__ == '__main__':

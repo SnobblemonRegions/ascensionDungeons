@@ -18,10 +18,16 @@ import java.util.Random;
  */
 public final class Depths {
     public static final byte WALL = 0, AIR = 1, FLOOR = 2, ACCENT = 3, LIGHT = 4, PILLAR = 5;
+    /** Water. Not 6: {@code DepthsLink.STEP} (the stairway's half step) is 6. */
+    public static final byte WATER = 7;
+    /** A lamp you can see (a block of the set's own glowing sort); {@link #LIGHT} is the invisible light that does the lighting. */
+    public static final byte LAMP = 8;
     /** Height of the whole slab in blocks. */
     public static final int HEIGHT = 12;
-    /** A standing cell's y. */
+    /** A standing cell's y (the lowest). */
     public static final int STAND = 2;
+    /** How many heights a creature can stand at: {@link #STAND} up to {@code STAND + LEVELS - 1}, so a room can have terraces. */
+    public static final int LEVELS = 4;
 
     public enum Kind { ENTRANCE, HALL, PILLARS, CROSS, RING, AISLES, DAIS, VAULT }
 
@@ -58,6 +64,7 @@ public final class Depths {
     private final byte[] roles;
     private final List<Room> rooms = new ArrayList<>();
     private int[] entrance;
+    private int templateFallbacks;
     private int passages;
     private int maxDepth;
 
@@ -76,6 +83,8 @@ public final class Depths {
     public int[] entrance() { return entrance; }
     /** How many passages join the rooms (rooms - 1 would be a tree; more means loops). */
     public int passages() { return passages; }
+    /** How many hand-designed rooms had to be swapped for an open hall because they cut the maze in two (0 for sound templates). */
+    public int templateFallbacks() { return templateFallbacks; }
     /** The depth of the farthest room. */
     public int maxDepth() { return maxDepth; }
 
@@ -126,7 +135,15 @@ public final class Depths {
      *                 {@code 2 * doorHalf + 1} wide, so a tunnel from outside can walk straight in. The opening is centred on
      *                 {@link #doorX} at {@code z = 0}, standing level {@link #STAND}.
      */
-    public static Depths generate(long seed, Params p, int doorHalf) {
+    public static Depths generate(long seed, Params p, int doorHalf) { return generate(seed, p, doorHalf, List.of()); }
+
+    /**
+     * As {@link #generate(long, Params, int)}, but rooms are drawn from {@code templates} where one fits: an entrance room from
+     * the {@code ENTRANCE} ones, a dead end from the {@code VAULT} ones, any other room from the {@code HALL} ones. A room with no
+     * fitting template keeps a stock shape. With no templates the result is exactly what {@code generate(seed, p, doorHalf)} gave
+     * before they existed.
+     */
+    public static Depths generate(long seed, Params p, int doorHalf, List<RoomTemplate> templates) {
         boolean door = doorHalf >= 0;
         Random rng = new Random(seed ^ 0x4445505448534CL);
         Depths d = new Depths(p);
@@ -194,9 +211,46 @@ public final class Depths {
             if (!used[c]) continue;
             kinds[c] = c == start ? Kind.ENTRANCE : degree[c] == 1 && rng.nextDouble() < 0.7 ? Kind.VAULT : common[rng.nextInt(common.length)];
         }
+        // 3b. Hand-designed rooms where there are any that fit: right kind, and a turn whose doors face every passage into the cell.
+        // The least used are the likeliest, so the rooms of one maze differ from each other.
+        RoomTemplate[] chosen = new RoomTemplate[w * h];
+        if (!templates.isEmpty()) {
+            int room = p.cell() - 6;
+            java.util.Map<String, Integer> uses = new java.util.HashMap<>();
+            for (int c = 0; c < w * h; c++) {
+                if (!used[c]) continue;
+                Kind want3 = kinds[c] == Kind.ENTRANCE || kinds[c] == Kind.VAULT ? kinds[c] : Kind.HALL;
+                int need = 0;
+                for (int[] e : edges) {
+                    int other = e[0] == c ? e[1] : e[1] == c ? e[0] : -1;
+                    if (other < 0) continue;
+                    need |= other == c - 1 ? RoomTemplate.WEST : other == c + 1 ? RoomTemplate.EAST : other == c - w ? RoomTemplate.NORTH : RoomTemplate.SOUTH;
+                }
+                if (c == start && door) need |= RoomTemplate.NORTH;     // the way in from outside
+                List<RoomTemplate> pool = new ArrayList<>();
+                List<Double> share = new ArrayList<>();
+                double total = 0;
+                for (RoomTemplate t : templates) {
+                    if (t.kind() != want3) continue;
+                    for (int q = 0; q < (t.rotatable() ? 4 : 1); q++) {
+                        RoomTemplate turned = t.rotated(q);
+                        if (Math.max(turned.width(), turned.depth()) > room + 1 || (turned.doors() & need) != need) continue;
+                        double s = t.weight() / (1.0 + 2 * uses.getOrDefault(t.id(), 0)) / (t.rotatable() ? 4 : 1);
+                        pool.add(turned); share.add(s); total += s;
+                    }
+                }
+                if (pool.isEmpty()) continue;
+                double roll = rng.nextDouble() * total;
+                int at = 0;
+                while (at < pool.size() - 1 && roll >= share.get(at)) roll -= share.get(at++);
+                chosen[c] = pool.get(at);
+                uses.merge(chosen[c].id(), 1, Integer::sum);
+                kinds[c] = chosen[c].kind();
+            }
+        }
         // 4. Carve passages first, then rooms, then what stands inside the rooms.
         for (int[] e : edges) d.carvePassage(e[0] % w, e[0] / w, e[1] % w, e[1] / w);
-        for (int c = 0; c < w * h; c++) if (used[c]) d.carveRoom(c % w, c / w, kinds[c], rng);
+        for (int c = 0; c < w * h; c++) if (used[c]) { if (chosen[c] != null) d.stamp(chosen[c], c % w, c / w); else d.carveRoom(c % w, c / w, kinds[c], rng); }
         int mid = p.cell() / 2;
         d.entrance = new int[] {start * p.cell() + mid, STAND, mid};
         if (door) {
@@ -211,30 +265,46 @@ public final class Depths {
             d.doorHalf = doorHalf;
         }
         // 5. Prove it: every room must be reachable. A shape that walls itself off is replaced by an open hall.
-        for (int attempt = 0; attempt < 3; attempt++) {
+        // A hand-designed room can block the way through even when its own doors are reachable (a lake), cutting off the rooms
+        // behind it, so a cut-off room's neighbouring templates are the first to go back to an open hall.
+        for (int attempt = 0; attempt < w * h + 3; attempt++) {
             boolean[] reach = d.flood();
-            boolean changed = false;
-            for (int c = 0; c < w * h; c++) {
-                if (!used[c] || d.reachableInCell(reach, c % w, c / w)) continue;
+            List<Integer> cut = new ArrayList<>(), fix = new ArrayList<>();
+            for (int c = 0; c < w * h; c++) if (used[c] && !d.reachableInCell(reach, c % w, c / w)) cut.add(c);
+            if (cut.isEmpty()) break;
+            for (int c : cut) {
+                if (chosen[c] != null && !fix.contains(c)) fix.add(c);
+                for (int[] e : edges) {
+                    int other = e[0] == c ? e[1] : e[1] == c ? e[0] : -1;
+                    if (other >= 0 && chosen[other] != null && !fix.contains(other)) fix.add(other);
+                }
+            }
+            if (fix.isEmpty()) fix.addAll(cut);                      // no template to blame: the stock room itself is replaced
+            for (int c : fix) {
                 d.clearCell(c % w, c / w);
                 for (int[] e : edges) if (e[0] == c || e[1] == c) d.carvePassage(e[0] % w, e[0] / w, e[1] % w, e[1] / w);
                 d.carveRoom(c % w, c / w, Kind.HALL, rng);
                 kinds[c] = Kind.HALL;
-                changed = true;
+                if (chosen[c] != null) d.templateFallbacks++;
+                chosen[c] = null;
             }
-            if (!changed) break;
         }
         // 6. Lights, and the list of rooms with their standing cells.
         boolean[] reach = d.flood();
         for (int c = 0; c < w * h; c++) {
             if (!used[c]) continue;
             int gx = c % w, gz = c / w, x0 = gx * p.cell(), z0 = gz * p.cell();
-            d.light(x0, z0);
+            if (chosen[c] == null || chosen[c].autoLight()) d.light(x0, z0);
             List<int[]> cells = new ArrayList<>();
             for (int x = x0 + 2; x < x0 + p.cell() - 2; x++)
                 for (int z = z0 + 2; z < z0 + p.cell() - 2; z++)
-                    for (int y = STAND; y <= STAND + 1; y++)
+                    for (int y = STAND; y < STAND + LEVELS; y++)
                         if (d.standable(x, y, z) && reach[d.index2(x, y, z)]) cells.add(new int[] {x, y, z});
+            // Features want open floor: keep the spots with most of the 7x7 round them standable (no corridor, five wide at most, and
+            // no dead end qualifies), unless that leaves the room almost nothing.
+            List<int[]> roomy = new ArrayList<>();
+            for (int[] s : cells) if (d.openAround(s[0], s[1], s[2]) >= ROOMY) roomy.add(s);
+            if (roomy.size() >= 12) cells = roomy;
             Collections.shuffle(cells, new Random(seed * 31 + c));
             if (cells.size() > 90) cells = new ArrayList<>(cells.subList(0, 90));
             d.rooms.add(new Room("D" + (gx + 1) + "_" + (gz + 1), kinds[c], gx, gz, new int[] {x0 + 1, 0, z0 + 1},
@@ -340,6 +410,17 @@ public final class Depths {
         }
     }
 
+    /** Stamps a hand-designed room into the middle of a cell; whatever the plan leaves blank stays as the corridors made it. */
+    private void stamp(RoomTemplate t, int gx, int gz) {
+        int c = params.cell(), x0 = gx * c + c / 2 - t.width() / 2, z0 = gz * c + c / 2 - t.depth() / 2;
+        for (int y = 0; y < HEIGHT; y++)
+            for (int z = 0; z < t.depth(); z++)
+                for (int x = 0; x < t.width(); x++) {
+                    byte r = t.at(x, y, z);
+                    if (r != RoomTemplate.KEEP) set(x0 + x, y, z0 + z, r);
+                }
+    }
+
     private void light(int x0, int z0) {
         int c = params.cell();
         // Every fourth block each way, so even a four-wide walkway round a ring gets its share.
@@ -349,16 +430,30 @@ public final class Depths {
                     if (role(x, y, z) == AIR) { set(x, y, z, LIGHT); break; }
     }
 
+    /** How many spots a feature needs standable in the 7x7 round it: a corridor five wide reaches 35 at most, a room's floor 49. */
+    static final int ROOMY = 38;
+
+    /** How many of the 49 spots in the 7x7 round (x, z), at height y, can be stood on. */
+    int openAround(int x, int y, int z) {
+        int n = 0;
+        for (int a = -3; a <= 3; a++)
+            for (int b = -3; b <= 3; b++) {
+                int px = x + a, pz = z + b;
+                if (px >= 0 && pz >= 0 && px < sizeX && pz < sizeZ && standable(px, y, pz)) n++;
+            }
+        return n;
+    }
+
     private boolean standable(int x, int y, int z) {
         byte below = role(x, y - 1, z);
-        return open(x, y, z) && open(x, y + 1, z) && below != AIR && below != LIGHT;
+        return open(x, y, z) && open(x, y + 1, z) && below != AIR && below != LIGHT && below != WATER;
     }
 
     private int index2(int x, int y, int z) { return ((y - STAND) * sizeZ + z) * sizeX + x; }
 
     /** Standing cells reachable on foot from the entrance (steps of one block up or down are allowed). */
     private boolean[] flood() {
-        boolean[] reach = new boolean[2 * sizeX * sizeZ];
+        boolean[] reach = new boolean[LEVELS * sizeX * sizeZ];
         ArrayDeque<int[]> queue = new ArrayDeque<>();
         int[] e = entrance;
         if (!standable(e[0], e[1], e[2])) return reach;
@@ -369,7 +464,7 @@ public final class Depths {
             int[] at = queue.poll();
             for (int[] s : steps) {
                 int x = at[0] + s[0], z = at[2] + s[1];
-                for (int y = STAND; y <= STAND + 1; y++) {
+                for (int y = STAND; y < STAND + LEVELS; y++) {
                     if (Math.abs(y - at[1]) > 1 || !standable(x, y, z) || reach[index2(x, y, z)]) continue;
                     reach[index2(x, y, z)] = true;
                     queue.add(new int[] {x, y, z});
@@ -383,8 +478,22 @@ public final class Depths {
         int c = params.cell();
         for (int x = gx * c + 2; x < (gx + 1) * c - 2; x++)
             for (int z = gz * c + 2; z < (gz + 1) * c - 2; z++)
-                for (int y = STAND; y <= STAND + 1; y++) if (reach[index2(x, y, z)]) return true;
+                for (int y = STAND; y < STAND + LEVELS; y++) if (reach[index2(x, y, z)]) return true;
         return false;
+    }
+
+    /**
+     * For tests and tools: the standing cells that cannot be reached on foot from the entrance, leaving out the tops of pillars
+     * and lamps (nobody is meant to climb those, and spawns and chests are never put there).
+     */
+    public List<int[]> unreachableCells() {
+        boolean[] reach = flood();
+        List<int[]> out = new ArrayList<>();
+        for (int x = 0; x < sizeX; x++)
+            for (int z = 0; z < sizeZ; z++)
+                for (int y = STAND; y < STAND + LEVELS; y++)
+                    if (standable(x, y, z) && !reach[index2(x, y, z)] && role(x, y - 1, z) != PILLAR && role(x, y - 1, z) != LAMP) out.add(new int[] {x, y, z});
+        return out;
     }
 
     /** For tests: how many standing cells there are, and how many of them can be reached from the entrance. */
@@ -393,7 +502,7 @@ public final class Depths {
         int standing = 0, reached = 0;
         for (int x = 0; x < sizeX; x++)
             for (int z = 0; z < sizeZ; z++)
-                for (int y = STAND; y <= STAND + 1; y++)
+                for (int y = STAND; y < STAND + LEVELS; y++)
                     if (standable(x, y, z)) { standing++; if (reach[index2(x, y, z)]) reached++; }
         return new int[] {standing, reached};
     }

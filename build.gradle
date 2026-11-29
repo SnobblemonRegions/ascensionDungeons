@@ -36,13 +36,20 @@ dependencies {
         logger.warn("CobbleRaids jar not found at ${cobbleRaidsJar}; com.cobbleraids.api.encounter.* will not compile. Pass -PcobbleRaidsJar=<path>.")
     }
     modImplementation include('xyz.nucleoid:fantasy:0.6.4+1.21')
+    // Soft dependency: the sealed capsule's own item ids are Polymer virtual items, registered only when Polymer is installed.
+    // Pass -PwithPolymer to have the dev server load Polymer too (the default dev run exercises the no-Polymer fallback).
+    modCompileOnly 'eu.pb4:polymer-core:0.9.19+1.21.1'
+    modCompileOnly 'eu.pb4:polymer-blocks:0.9.19+1.21.1' // the dungeon block sets (PolymerDungeonBlocks)
+    modCompileOnly 'eu.pb4:polymer-resource-pack:0.9.19+1.21.1' // adds this mod's block models and textures to Polymer's pack
+    if (project.hasProperty('withPolymer')) modLocalRuntime 'eu.pb4:polymer-bundled:0.9.19+1.21.1'
 }
 dependencies {
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
-test { useJUnitPlatform() }
+// Temp files under build/: the settlement code refuses to write when a drive is under 15% free, and C: often is.
+test { useJUnitPlatform(); systemProperty 'java.io.tmpdir', layout.buildDirectory.dir('tmp/junit').get().asFile.tap { mkdirs() }.absolutePath }
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 tasks.register('exportFirePilot', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
@@ -52,6 +59,9 @@ tasks.register('exportFirePilot', JavaExec) {
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand version: project.version }
+    // The chest models, capsule art and themed chest screens ride in the jar, so Polymer's server pack (addModAssets) carries them
+    // and players never depend on a separate pack winning the pack order. resourcepack/ stays the source.
+    from('resourcepack') { include 'assets/**' }
 }
 
 // Minecraft declares ICU client-only, so Loom drops it from runServer; Cobblemon's Showdown service needs it.

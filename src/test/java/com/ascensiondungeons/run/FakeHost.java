@@ -25,6 +25,7 @@ final class FakeHost implements RunHost {
     @Override public void releaseLevel(Run run) { released++; }
     @Override public void deleteLevel(Run run) { deleted++; }
     @Override public boolean isLevelGone(Run run) { return levelGone; }
-    @Override public void message(UUID p, String t) { }
+    final java.util.List<String> messages = new java.util.ArrayList<>();
+    @Override public void message(UUID p, String t) { messages.add(t); }
     @Override public boolean beginBoss(Run run) { return bossTakesOver; }
 }
