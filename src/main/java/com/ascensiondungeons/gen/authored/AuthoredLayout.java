@@ -264,6 +264,11 @@ public final class AuthoredLayout {
         }
     }
 
+    private Room roomById(long seed, String id) {
+        for (Room r : rooms(seed)) if (r.id.equals(id)) return r;
+        return null;
+    }
+
     public Room roomAt(long seed, int x, int y, int z) {
         for (Room r : rooms(seed)) if (r.contains(x, y, z)) return r;
         return null;
@@ -541,8 +546,18 @@ public final class AuthoredLayout {
                     Jx.i(at, "pearls", 0), Jx.i(at, "valvePuzzles", 0), Jx.i(at, "valves", 3));
             java.util.List<int[]> allTaken = new java.util.ArrayList<>();
             for (var p : plan) allTaken.add(p.cell());
-            attractionCache.put(seed, java.util.List.copyOf(com.ascensiondungeons.outbreak.Attractions.plan(rooms, home == null ? "" : home.id,
-                    attractionCounts, seed, allTaken)));
+            // They belong to the Depths (the merchant "hiding down here", pearls "around the Depths"); the authored rooms upstairs
+            // keep their own design. A dungeon whose Depths offer no room at all falls back to every room.
+            java.util.List<com.ascensiondungeons.outbreak.FeaturePlanner.Room> deepOnly = new java.util.ArrayList<>();
+            for (var r : rooms) if (inDepths(roomById(seed, r.id()))) deepOnly.add(r);
+            // A room's cells are only a sample of its floor; a valve tank needs to see the floor all round it.
+            com.ascensiondungeons.outbreak.Attractions.Floor floor = (roomId, c) -> {
+                Room here = roomAt(seed, c[0], c[1], c[2]);
+                return here != null && here.id.equals(roomId) && airAt(depths, c[0], c[1], c[2]) && airAt(depths, c[0], c[1] + 1, c[2])
+                        && !airAt(depths, c[0], c[1] - 1, c[2]) && !reserved(c, boxes, points);
+            };
+            attractionCache.put(seed, java.util.List.copyOf(com.ascensiondungeons.outbreak.Attractions.plan(deepOnly.isEmpty() ? rooms : deepOnly,
+                    home == null ? "" : home.id, attractionCounts, seed, allTaken, floor)));
             cached = java.util.List.copyOf(plan);
             featureCache.put(seed, cached);
             return cached;

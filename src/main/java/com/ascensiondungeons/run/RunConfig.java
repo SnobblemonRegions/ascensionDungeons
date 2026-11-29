@@ -29,6 +29,8 @@ public final class RunConfig {
     public int chunksPerTick = 4;
     /** Ticks a level may take to delete before the run is flagged CLEANUP_FAILED. */
     public int cleanupTimeoutTicks = 20 * 30;
+    /** Ticks a player who disconnects inside a run may take to log back in and carry on; 0 means a disconnect is leaving. */
+    public int disconnectGraceTicks = 20 * 120;
 
     // ---- world ----
     public int districtRadius = 3;
@@ -109,6 +111,7 @@ public final class RunConfig {
         if (maxQueuedRuns < 0) throw new IllegalStateException("maxQueuedRuns must not be negative");
         if (chunksPerTick < 1) throw new IllegalStateException("chunksPerTick must be at least 1");
         if (cleanupTimeoutTicks < 20) throw new IllegalStateException("cleanupTimeoutTicks must be at least 20");
+        if (disconnectGraceTicks < 0) throw new IllegalStateException("disconnectGraceTicks must not be negative");
         if (districtRadius < 1) throw new IllegalStateException("districtRadius must be at least 1");
         if (borderRadius < 16) throw new IllegalStateException("borderRadius must be at least 16");
         if (prewarmRadiusChunks < 0) throw new IllegalStateException("prewarmRadiusChunks must not be negative");

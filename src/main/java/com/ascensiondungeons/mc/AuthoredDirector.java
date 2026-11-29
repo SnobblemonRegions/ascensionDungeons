@@ -607,6 +607,25 @@ public final class AuthoredDirector implements ArenaDirector {
 
         boolean pokemonMode() { return pokemon != null && cfg.authoredPokemon && layout.data().pokemon.has("pools"); }
 
+        private com.ascensiondungeons.outbreak.TeamLevels teamLevels;
+
+        /** This dungeon's level bands (read once, after the layout is set). */
+        private com.ascensiondungeons.outbreak.TeamLevels teamLevels() {
+            if (teamLevels == null) teamLevels = com.ascensiondungeons.outbreak.TeamLevels.of(layout.outbreak() == null ? null : Jx.o(layout.outbreak(), "teamLevels"));
+            return teamLevels;
+        }
+
+        /** The lowest and highest authored level of a pool. */
+        private int[] poolSpan(String pool) {
+            int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
+            for (JsonElement e : Jx.a(Jx.o(layout.data().pokemon, "pools"), pool)) {
+                JsonObject o = e.getAsJsonObject();
+                lo = Math.min(lo, Jx.i(o, "min", 10));
+                hi = Math.max(hi, Jx.i(o, "max", 20));
+            }
+            return lo > hi ? new int[] {10, 20} : new int[] {lo, hi};
+        }
+
         /** A pool entry for this spec, or null when the spec is not a Pokemon spec or Pokemon mode is off. */
         private com.ascensiondungeons.run.SpawnTable.Entry pick(JsonObject def) {
             String pool = Jx.s(def, "pokemon", null);
@@ -623,7 +642,14 @@ public final class AuthoredDirector implements ArenaDirector {
         @Override public Mob spawn(JsonObject def, int[] cell, double healthMul) {
             var chosen = pick(def);
             if (chosen != null) {
-                int lvl = com.ascensiondungeons.run.SpawnTable.level(chosen, rng) + Math.max(0, partySizeAtStart - 1) * Jx.i(Jx.o(layout.data().pokemon, "scaling"), "perPlayer", 0)
+                int rolled = com.ascensiondungeons.run.SpawnTable.level(chosen, rng);
+                // In a dive the pools are bands around the party's own Pokémon; elsewhere the authored levels stand.
+                String pool = Jx.s(def, "pokemon", null);
+                if (dive != null && teamLevels().scales(pool) && dive.teamLevel() > 0) {
+                    int[] span = poolSpan(pool);
+                    rolled = teamLevels().level(pool, rolled, span[0], span[1], dive.teamLevel());
+                }
+                int lvl = rolled + Math.max(0, partySizeAtStart - 1) * Jx.i(Jx.o(layout.data().pokemon, "scaling"), "perPlayer", 0)
                         + Jx.i(def, "levelBonus", 0);
                 Mob pk = pokemon.spawn(level, chosen.species, Math.min(100, lvl), world(cell), rng.nextFloat() * 360f);
                 if (pk != null) { aggressors.add(pk); return pk; }

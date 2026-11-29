@@ -32,7 +32,19 @@ public final class Attractions {
 
     private Attractions() {}
 
+    /** Open floor at a cell of a room: room id and cell in, true when a player could stand there. */
+    @FunctionalInterface
+    public interface Floor { boolean open(String room, int[] cell); }
+
     public static List<Spot> plan(List<FeaturePlanner.Room> rooms, String entryRoom, Counts counts, long seed, List<int[]> taken) {
+        return plan(rooms, entryRoom, counts, seed, taken, null);
+    }
+
+    /**
+     * @param floor where a room's floor is open. A room's cells are only a sample of its floor, so a tank needs this to see the floor
+     *              round it; without it (null) only listed cells count, and a sparse room has no spot for a tank.
+     */
+    public static List<Spot> plan(List<FeaturePlanner.Room> rooms, String entryRoom, Counts counts, long seed, List<int[]> taken, Floor floor) {
         // java.util.Random's first outputs barely differ for neighbouring seeds, so scramble the seed first (SplitMix64): otherwise a
         // "half the dives" chance comes out the same for every dive.
         long z = seed ^ 0x4154545241435453L;
@@ -70,17 +82,19 @@ public final class Attractions {
             List<FeaturePlanner.Room> roomy = new ArrayList<>(deep);
             roomy.sort(Comparator.comparingInt((FeaturePlanner.Room r) -> r.cells().size()).reversed());
             for (FeaturePlanner.Room r : roomy) {
-                List<Spot> puzzle = valvePuzzle(r, used, rng, g + 1, counts.valvesPerPuzzle());
+                List<Spot> puzzle = valvePuzzle(r, used, rng, g + 1, counts.valvesPerPuzzle(), floor);
                 if (puzzle != null) { out.addAll(puzzle); break; }
             }
         }
         return out;
     }
 
-    private static List<Spot> valvePuzzle(FeaturePlanner.Room r, List<int[]> used, Random rng, int group, int valves) {
-        for (int attempt = 0; attempt < 12; attempt++) {
-            int[] tank = r.cells().get(rng.nextInt(r.cells().size()));
-            if (crowded(used, tank, SPACING) || !interior(r, tank, 2)) continue;   // the tank's glass must not touch a wall or a door
+    private static List<Spot> valvePuzzle(FeaturePlanner.Room r, List<int[]> used, Random rng, int group, int valves, Floor floor) {
+        // Every cell of the room is tried once, in a seeded order: a handful of random tries missed the few good spots of a small room.
+        List<int[]> order = new ArrayList<>(r.cells());
+        java.util.Collections.shuffle(order, rng);
+        for (int[] tank : order) {
+            if (crowded(used, tank, SPACING) || !(floor == null ? interior(r, tank, 2) : interior(r.id(), floor, tank, 2))) continue;   // the tank's glass must not touch a wall or a door
             List<int[]> picked = new ArrayList<>();
             for (int[] c : r.cells()) {
                 if (picked.size() == valves) break;
@@ -109,6 +123,14 @@ public final class Attractions {
         for (int dx = -reach; dx <= reach; dx++)
             for (int dz = -reach; dz <= reach; dz++)
                 if (!cells.contains(((long) (c[0] + dx) << 32) ^ ((c[2] + dz) & 0xFFFFFFFFL))) return false;
+        return true;
+    }
+
+    /** Every block within {@code reach} of {@code c} (on its level) is open floor of the room. */
+    static boolean interior(String room, Floor floor, int[] c, int reach) {
+        for (int dx = -reach; dx <= reach; dx++)
+            for (int dz = -reach; dz <= reach; dz++)
+                if (!floor.open(room, new int[] {c[0] + dx, c[1], c[2] + dz})) return false;
         return true;
     }
 

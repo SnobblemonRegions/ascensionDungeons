@@ -23,11 +23,6 @@
           "type": "minecraft:item",
           "name": "cobblemon:link_cable",
           "weight": 4
-        },
-        {
-          "type": "minecraft:loot_table",
-          "value": "ascensiondungeons:custom/raid_key",
-          "weight": 4
         }
       ]
     }

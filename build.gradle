@@ -48,7 +48,8 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
-test { useJUnitPlatform() }
+// Temp files under build/: the settlement code refuses to write when a drive is under 15% free, and C: often is.
+test { useJUnitPlatform(); systemProperty 'java.io.tmpdir', layout.buildDirectory.dir('tmp/junit').get().asFile.tap { mkdirs() }.absolutePath }
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 tasks.register('exportFirePilot', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
@@ -58,6 +59,9 @@ tasks.register('exportFirePilot', JavaExec) {
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand version: project.version }
+    // The chest models, capsule art and themed chest screens ride in the jar, so Polymer's server pack (addModAssets) carries them
+    // and players never depend on a separate pack winning the pack order. resourcepack/ stays the source.
+    from('resourcepack') { include 'assets/**' }
 }
 
 // Minecraft declares ICU client-only, so Loom drops it from runServer; Cobblemon's Showdown service needs it.

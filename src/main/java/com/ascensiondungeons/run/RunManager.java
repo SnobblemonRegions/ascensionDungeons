@@ -37,6 +37,12 @@ public final class RunManager {
     /** Live runs, oldest first. A snapshot, so callers may end runs while iterating. */
     public List<Run> runs() { return new ArrayList<>(runs.values()); }
     public Optional<Run> get(UUID id) { return Optional.ofNullable(runs.get(id)); }
+    /** True while this player is disconnected from a run they may still rejoin. */
+    public boolean mayRejoin(UUID player) {
+        Optional<Run> r = runOf(player);
+        return r.isPresent() && r.get().members().get(player).presence() == Run.Presence.DISCONNECTED;
+    }
+
     /** The run this player belongs to (not yet LEFT), if any. */
     public Optional<Run> runOf(UUID player) {
         for (Run r : runs.values()) {
@@ -174,12 +180,36 @@ public final class RunManager {
     }
 
     private void tickActive(Run run) {
-        // A player who vanished from the level (disconnect, death teleport, admin tp) has left the run.
+        // A player who vanished from the level while online (death teleport, admin tp, another mod's teleport) has left the run.
+        // One who went offline is only DISCONNECTED: logging back in within the grace puts them back where they were.
         for (Map.Entry<UUID, Run.Member> e : run.members().entrySet()) {
-            if (e.getValue().presence() == Run.Presence.INSIDE && !host.isInside(run, e.getKey())) e.getValue().presence(Run.Presence.LEFT);
+            Run.Member m = e.getValue();
+            UUID p = e.getKey();
+            if (m.presence() == Run.Presence.INSIDE && !host.isInside(run, p)) {
+                if (cfg.disconnectGraceTicks > 0 && !host.isOnline(p)) {
+                    m.presence(Run.Presence.DISCONNECTED);
+                    m.disconnectedAt(now);
+                } else {
+                    m.presence(Run.Presence.LEFT);
+                }
+            } else if (m.presence() == Run.Presence.DISCONNECTED) {
+                if (host.isOnline(p)) {
+                    // Back in time: the game usually loads them straight into the level; if not, the run puts them back.
+                    if (host.isInside(run, p) || host.enter(run, p)) {
+                        m.presence(Run.Presence.INSIDE);
+                        host.message(p, "Welcome back: you are still in the dungeon.");
+                        AscensionDungeonsLog.LOG.info("Run {}: {} rejoined after {} ticks away", run.id(), p, now - m.disconnectedAt());
+                    } else {
+                        m.presence(Run.Presence.LEFT);
+                    }
+                } else if (now - m.disconnectedAt() > cfg.disconnectGraceTicks) {
+                    m.presence(Run.Presence.LEFT);
+                    AscensionDungeonsLog.LOG.info("Run {}: {} did not come back within the disconnect grace and has left", run.id(), p);
+                }
+            }
         }
         enterWaiting(run);
-        if (!anyoneWaiting(run) && run.members().values().stream().noneMatch(m -> m.presence() == Run.Presence.INSIDE)) {
+        if (!anyoneWaiting(run) && run.members().values().stream().noneMatch(m -> m.presence() == Run.Presence.INSIDE || m.presence() == Run.Presence.DISCONNECTED)) {
             begin(run, EndReason.ABANDONED);
             return;
         }

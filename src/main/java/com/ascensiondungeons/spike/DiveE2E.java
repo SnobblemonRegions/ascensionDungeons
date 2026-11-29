@@ -346,7 +346,7 @@ public final class DiveE2E {
                 String all = String.join(" ", waterLore);
                 // 17 dungeons; Normal first and recommended; Dragon (tier 4) last; Water warns about the tier and, with Cobblemon, the missing team.
                 return offered == 17 && names.get(0).equals("The Hearthwarden Village") && first.contains("Recommended for your first dive") && first.contains("Normal type, tier 1")
-                        && dragon == 16 && waterLore.contains("Water type, tier 3") && waterLore.contains("Enemies: level 12 to 30") && all.contains("This is a tier 3 dungeon.")
+                        && dragon == 16 && waterLore.contains("Water type, tier 3") && waterLore.contains("Enemies: ") && all.contains("This is a tier 3 dungeon.")
                         && (!cobblemon || all.contains("You have no Pokémon with you.")) && (!cobblemon || String.join(" ", first).contains("You have no Pokémon with you."))
                         && menu.getSlot(com.ascensiondungeons.mc.DiveMenu.PARTY).getItem().getHoverName().getString().equals("Diving alone");
             }

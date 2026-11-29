@@ -487,6 +487,7 @@ public final class OutbreakDive {
 
         stairwayTick(players);
         attractions.tick(now, players);
+        if (now % 20 == 0) raiseTeamLevel(players);
         if (tunnelMouth != null && now % 10 == 0) depthsTick(players);
         if (now % 10 == 0) lessonsTick(players);
         piecesTick(players);
@@ -646,6 +647,7 @@ public final class OutbreakDive {
             if (f.kind == FeaturePlanner.Kind.TIMER_CHEST && stage() < timerStage) continue;
             PieceState holder = sealedChests.get(f.pos);
             if (holder != null && !holder.done) continue;
+            if (f.attraction && attractions.sealed(f.pos)) continue;   // a valve tank's chest, still under water
             if (fresh && mine.contains(f.pos)) continue;
             double d = p.blockPosition().distSqr(f.pos);
             if (d < bestD) { bestD = d; best = f; }
@@ -1058,7 +1060,7 @@ public final class OutbreakDive {
             if (!players.isEmpty()) {
                 boolean near = false;
                 for (ServerPlayer p : players) if (p.distanceToSqr(en.mob) < LET_GO * LET_GO) { near = true; break; }
-                if (!near && en.mob != gatekeeper && !isAlpha(en.mob)) { en.mob.discard(); it.remove(); continue; }
+                if (!near && en.mob != gatekeeper && !isAlpha(en.mob) && !attractions.guards(en.mob)) { en.mob.discard(); it.remove(); continue; }
             }
             if (host.combatManaged(en.mob)) continue;
             Aggro.Decision d = decide(en, targets);
@@ -1207,6 +1209,7 @@ public final class OutbreakDive {
     /** Something died in the dive's level. When it is the gatekeeper, the portal opens. */
     void entityDied(LivingEntity e) {
         if (closed || !(e instanceof Mob mob)) return;
+        if (!(mob instanceof OwnableEntity owned && owned.getOwnerUUID() != null)) markDrops(mob.position());
         Enemy fallen = enemies.get(mob.getUUID());
         if (fallen != null) attractions.enemyDefeated(defeatedBy(mob), levelOf(mob), fallen.elite);
         enemies.remove(mob.getUUID());
@@ -1220,6 +1223,27 @@ public final class OutbreakDive {
         sound(BlockPos.containing(portalCentre), SoundEvents.END_PORTAL_SPAWN, 0.6f, 1.2f);
         host.level().sendParticles(ParticleTypes.END_ROD, portalCentre.x, portalCentre.y + 1.5, portalCentre.z, 80, 0.6, 1.2, 0.6, 0.05);
         AscensionDungeonsLog.LOG.info("[dive] run {} gatekeeper defeated at stage {} ({} so far)", runId(), stage(), portal.gatekeepersDefeated());
+    }
+
+    /**
+     * What a creature drops in a dive is dive loot like a chest's: at risk until banked or carried out. Cobblemon drops a fainted
+     * Pokémon's items a moment after it falls, so the spot is swept now and again over two seconds. Only fresh items nobody threw are
+     * marked, so a player's own dropped items are never put at risk.
+     */
+    private void markDrops(Vec3 at) {
+        Runnable sweep = () -> {
+            if (closed) return;
+            for (net.minecraft.world.entity.item.ItemEntity item : host.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new AABB(at, at).inflate(3), i -> i.getOwner() == null && i.tickCount < 60)) {
+                net.minecraft.world.item.ItemStack stack = item.getItem();
+                if (stack.isEmpty() || RunLoot.runOf(stack) != null) continue;
+                net.minecraft.world.item.ItemStack marked = stack.copy();
+                RunLoot.tag(marked, runId());
+                item.setItem(marked);
+            }
+        };
+        sweep.run();
+        for (int delay : new int[] {1, 10, 20, 40}) host.later(delay, sweep);
     }
 
     // ---- extraction: the gatekeeper and the toll ----------------------------------------------------------------
@@ -2067,7 +2091,8 @@ public final class OutbreakDive {
             if (d == null) return;
             d.moveTo(f.pos.getX() + 0.5, f.pos.getY() + (f.rarity == null && f.kind != FeaturePlanner.Kind.ALTAR ? 2.6 : 1.6), f.pos.getZ() + 0.5);
             d.setBillboardConstraints(Display.BillboardConstraints.CENTER);
-            d.setViewRange(0.6f);
+            // About 26 blocks: labels of features across a big room no longer stack on top of each other from a distance.
+            d.setViewRange(0.4f);
             d.addTag(LABEL_TAG);
             level.addFreshEntity(d);
             f.label = d;
@@ -2217,6 +2242,32 @@ public final class OutbreakDive {
             return InteractionResult.SUCCESS;
         }
         return InteractionResult.PASS;
+    }
+
+    // ---- enemy levels follow the party ------------------------------------------------------------------------------
+
+    private int teamLevel;
+
+    /**
+     * The party's team level for enemy levels ({@link com.ascensiondungeons.outbreak.TeamLevels}): the highest of its players' and
+     * never lower than it has been this dive. 0 without Cobblemon or before anyone carries a Pokémon.
+     */
+    int teamLevel() {
+        if (teamLevel == 0) raiseTeamLevel(host.players());
+        return teamLevel;
+    }
+
+    private void raiseTeamLevel(List<ServerPlayer> players) {
+        DiveEntry.TeamInfo info = DiveEntry.teamInfo;
+        if (info == null) return;
+        for (ServerPlayer p : players) {
+            if (settled.contains(p.getUUID())) continue;
+            int lvl = com.ascensiondungeons.outbreak.TeamLevels.teamLevel(info.levels(p));
+            if (lvl > teamLevel) {
+                if (teamLevel > 0) AscensionDungeonsLog.LOG.info("[dive] run {} team level {} -> {} ({})", runId(), teamLevel, lvl, p.getGameProfile().getName());
+                teamLevel = lvl;
+            }
+        }
     }
 
     // ---- for the attractions ------------------------------------------------------------------------------------------

@@ -182,12 +182,23 @@ public final class DiveEntry {
             com.ascensiondungeons.outbreak.Tactics.Difficulty.NIGHTMARE, List.of("Everything Hard does, with more pressure", "and shorter warnings.",
                     "Chests can rarely hold: standard, starters,", "pseudo-legendaries. At least Epic.", "In the Deep band only: legendary and mythical,", "very rarely."));
 
+    /** What this player would meet: enemy levels follow their own team (TeamLevels), so the picker shows the levels for them. */
+    static List<String> levelLines(ServerPlayer p, Readiness.Card card) {
+        int team = teamInfo == null ? 0 : com.ascensiondungeons.outbreak.TeamLevels.teamLevel(teamInfo.levels(p));
+        if (team <= 0) return List.of("Enemies: matched to your team's level");
+        var layout = com.ascensiondungeons.gen.authored.AuthoredLayout.get(card.id());
+        var bands = com.ascensiondungeons.outbreak.TeamLevels.of(layout.outbreak() == null ? null
+                : com.ascensiondungeons.gen.authored.Jx.o(layout.outbreak(), "teamLevels"));
+        int[] low = bands.range("wild_low", team), mid = bands.range("wild_mid", team), boss = bands.range("boss", team);
+        return List.of("Enemies: level " + low[0] + " to " + mid[1] + " for your team (level " + team + ")",
+                "Gatekeeper: level " + boss[0] + " and up");
+    }
+
     private ItemStack dungeonItem(ServerPlayer p, Readiness.Card card, boolean recommended, boolean armed) {
         List<String> concerns = concerns(p, card);
         List<Component> lore = new ArrayList<>();
         lore.add(line(card.typeName() + " type, tier " + card.tier(), ChatFormatting.GRAY));
-        lore.add(line("Enemies: level " + card.minLevel() + " to " + card.maxLevel(), ChatFormatting.GRAY));
-        lore.add(line("Gatekeeper: level " + card.keeperLevel() + " and up", ChatFormatting.GRAY));
+        for (String l : levelLines(p, card)) lore.add(line(l, ChatFormatting.GRAY));
         lore.add(line("Up to " + card.minutes() + " minutes", ChatFormatting.GRAY));
         lore.add(line("Difficulty: " + difficulty(p).label(), ChatFormatting.GRAY));
         lore.add(Component.empty());

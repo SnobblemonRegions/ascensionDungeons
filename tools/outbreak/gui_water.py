@@ -136,10 +136,11 @@ def build():
     bevel_box(cv, 0, 73, W - 1, 82, BRASS, 4, 7, 1)
     for x in range(1, W - 1):
         if h(x, 77) > 0.85: cv.set(x, 78, BRASS[3])
-    for rx in (60, 90, 120, 150, 168): rivet(cv, rx, 77)
-    bevel_box(cv, 5, 72, 56, 83, PLANK, 7, 8, 3)
-    cv.rect(6, 73, 55, 82, (226, 220, 204))                                     # bleached driftwood, so the label reads
-    for x in range(7, 55):
+    for rx in (72, 96, 120, 150, 168): rivet(cv, rx, 77)
+    # "Inventory" runs to x 57 in the vanilla font: the tag reaches past it with room to spare (and for longer translations)
+    bevel_box(cv, 5, 72, 63, 83, PLANK, 7, 8, 3)
+    cv.rect(6, 73, 62, 82, (226, 220, 204))                                     # bleached driftwood, so the label reads
+    for x in range(7, 62):
         if h(x, 72) > 0.8: cv.set(x, 82, PLANK[7])
 
     # ---- the deck: pale driftwood planks under the inventory, darker sockets
@@ -183,7 +184,7 @@ def check(im):
         lin = [v / 255 / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in c[:3]]
         return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
     grey = rel((64, 64, 64))
-    for name, (x0, y0, x1, y1) in (('title', (8, 6, 130, 13)), ('Inventory', (8, 74, 52, 82))):
+    for name, (x0, y0, x1, y1) in (('title', (8, 6, 130, 13)), ('Inventory', (8, 74, 57, 82))):
         worst = min(rel(px[x, y]) for x in range(x0, x1) for y in range(y0, y1))
         contrast = (worst + 0.05) / (grey + 0.05)
         if contrast < 4.5: bad.append('%s: darkest ground pixel gives %.1f:1 with vanilla grey text' % (name, contrast))

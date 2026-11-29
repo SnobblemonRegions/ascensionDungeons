@@ -23,6 +23,9 @@ public final class AscensionDungeons implements ModInitializer {
     private volatile java.util.List<com.ascensiondungeons.mc.ArenaDirector> arenas = java.util.List.of();
     private volatile com.ascensiondungeons.mc.CinderforgeDirector cinderforge;
     private volatile com.ascensiondungeons.mc.AuthoredDirector authored;
+    private volatile FantasyRunHost runHost;
+    /** Cobblemon's event bus outlives a server restart in singleplayer: subscribe once. */
+    private boolean wildSpawnsBlocked;
 
     @Override
     public void onInitialize() {
@@ -75,6 +78,24 @@ public final class AscensionDungeons implements ModInitializer {
             var r = com.ascensiondungeons.mc.Capsules.use(sp, player.getItemInHand(hand));
             return r == null ? net.minecraft.world.InteractionResult.PASS : r;
         });
+        // A player who logged off inside a run is out of it for good, and its level may be gone: send them back where they came from.
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            FantasyRunHost h = runHost;
+            RunManager m = manager;
+            // Within the disconnect grace the run takes them back instead; only someone who is out of it is sent home.
+            if (h != null && (m == null || !m.mayRejoin(handler.getPlayer().getUUID()))) h.returnAtLogin(handler.getPlayer());
+        });
+        // The Epic tier can hold a CobbleRaids key, but only when CobbleRaids is installed. A table entry pointing at a table that
+        // is not loaded rolls nothing, which cost about a fifth of every Epic-tier roll without CobbleRaids, so it is added here.
+        if (FabricLoader.getInstance().isModLoaded("cobbleraids")) {
+            net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable> epic = net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.LOOT_TABLE, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ascensiondungeons", "tiers/epic"));
+            net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable> keys = net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.LOOT_TABLE, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ascensiondungeons", "custom/raid_key"));
+            net.fabricmc.fabric.api.loot.v3.LootTableEvents.MODIFY.register((key, table, source, registries) -> {
+                if (key.equals(epic)) table.modifyPools(pool -> pool.add(net.minecraft.world.level.storage.loot.entries.NestedLootTable.lootTableReference(keys).setWeight(4)));
+            });
+        }
         // A player who logs off leaves their dive party, and invitations to or from them are dropped.
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             com.ascensiondungeons.mc.DiveEntry entry = com.ascensiondungeons.mc.DiveEntry.current;
@@ -86,6 +107,7 @@ public final class AscensionDungeons implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             FantasyRunHost host = new FantasyRunHost(server, cfg);
+            runHost = host;
             manager = new RunManager(host, cfg, () -> ThreadLocalRandom.current().nextLong());
             java.util.List<com.ascensiondungeons.mc.ArenaDirector> systems = new java.util.ArrayList<>();
             // The Cinderforge mechanics use only vanilla content, so they run whether or not Cobblemon is installed.
@@ -115,6 +137,7 @@ public final class AscensionDungeons implements ModInitializer {
             com.ascensiondungeons.mc.AuthoredDirector.current = auth;
             AscensionDungeonsLog.LOG.info("Authored dungeons: Pokemon {}, CobbleRaids bosses {}, AscensionLib {}, real-time combat {}", pk != null, rb != null, asc != null, combat != null);
             if (FabricLoader.getInstance().isModLoaded("cobblemon")) {
+                if (!wildSpawnsBlocked) { wildSpawnsBlocked = true; com.ascensiondungeons.mc.NoWildSpawns.register(l -> { FantasyRunHost h = runHost; return h != null && h.isRunLevel(l); }); }
                 systems.add(new com.ascensiondungeons.mc.WildPopulation(server, cfg, () -> manager, host));
                 systems.add(new com.ascensiondungeons.mc.TypePopulation(cfg, () -> manager, host));
                 systems.add(new com.ascensiondungeons.mc.CinderforgePopulation(cfg, () -> manager, host));

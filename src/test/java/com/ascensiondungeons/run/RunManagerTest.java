@@ -193,6 +193,65 @@ class RunManagerTest {
     }
 
     @Test
+    void aDisconnectedPlayerKeepsTheirPlaceAndComesBack() {
+        cfg.disconnectGraceTicks = 50;
+        Run run = start(alice);
+        tickTo(3);
+        host.inside.remove(alice);
+        host.online.remove(alice);
+        tickTo(tick + 1);
+        assertEquals(Run.Presence.DISCONNECTED, run.members().get(alice).presence());
+        assertEquals(RunState.ACTIVE, run.state(), "a solo run waits for its player");
+        assertTrue(mgr.mayRejoin(alice));
+        tickTo(tick + 30);
+        host.online.add(alice);
+        host.inside.add(alice);                 // the game loads them straight back into the level
+        tickTo(tick + 1);
+        assertEquals(Run.Presence.INSIDE, run.members().get(alice).presence());
+        assertFalse(mgr.mayRejoin(alice));
+        assertTrue(host.messages.stream().anyMatch(m -> m.contains("Welcome back")));
+    }
+
+    @Test
+    void aPlayerBackOnlineOutsideTheLevelIsPutBackIn() {
+        cfg.disconnectGraceTicks = 50;
+        Run run = start(alice);
+        tickTo(3);
+        host.inside.remove(alice);
+        host.online.remove(alice);
+        tickTo(tick + 1);
+        host.online.add(alice);
+        tickTo(tick + 1);
+        assertEquals(Run.Presence.INSIDE, run.members().get(alice).presence());
+        assertTrue(host.inside.contains(alice));
+    }
+
+    @Test
+    void theGraceRunsOutAndTheEmptyRunEnds() {
+        cfg.disconnectGraceTicks = 20;
+        Run run = start(alice);
+        tickTo(3);
+        host.inside.remove(alice);
+        host.online.remove(alice);
+        tickTo(tick + 22);
+        assertEquals(Run.Presence.LEFT, run.members().get(alice).presence());
+        assertFalse(mgr.mayRejoin(alice));
+        tickTo(tick + 2);
+        assertEquals(EndReason.ABANDONED, run.endReason());
+    }
+
+    @Test
+    void noGraceMeansADisconnectIsLeaving() {
+        cfg.disconnectGraceTicks = 0;
+        Run run = start(alice);
+        tickTo(3);
+        host.inside.remove(alice);
+        host.online.remove(alice);
+        tickTo(tick + 1);
+        assertEquals(Run.Presence.LEFT, run.members().get(alice).presence());
+    }
+
+    @Test
     void aLevelThatCannotOpenFailsTheRun() {
         host.openFails = true;
         Run run = start(alice);

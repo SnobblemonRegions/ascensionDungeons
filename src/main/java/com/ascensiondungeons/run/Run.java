@@ -14,14 +14,20 @@ public final class Run {
         PENDING,
         /** In the run level. */
         INSIDE,
-        /** Walked out, disconnected from the level, or sent back. Never re-enters. */
+        /** Disconnected while inside: still in the party, and back in if they log in before the grace runs out. */
+        DISCONNECTED,
+        /** Walked out, sent back, or away longer than the disconnect grace. Never re-enters. */
         LEFT
     }
 
     public static final class Member {
         private Presence presence = Presence.PENDING;
+        private long disconnectedAt;
         public Presence presence() { return presence; }
         void presence(Presence p) { this.presence = p; }
+        /** The tick a DISCONNECTED member went offline. */
+        public long disconnectedAt() { return disconnectedAt; }
+        void disconnectedAt(long t) { this.disconnectedAt = t; }
     }
 
     private final UUID id;

@@ -146,7 +146,7 @@ final class DiveAttractions {
      */
     static void blocks(Attractions.Spot s, BlockPos at, BiConsumer<BlockPos, String> put) {
         switch (s.kind()) {
-            case MERCHANT -> put.accept(at.below(), "minecraft:mossy_cobblestone");
+            case MERCHANT -> { }                                   // stands on the room's own floor: no stray block under it
             case SHRINE -> { put.accept(at.below(), "minecraft:dark_prismarine"); put.accept(at, "minecraft:conduit"); }
             case PEARL -> put.accept(at, "minecraft:sea_pickle[pickles=1,waterlogged=false]");
             case VALVE -> { put.accept(at.below(), "minecraft:waxed_cut_copper"); put.accept(at, "minecraft:lever[face=floor,facing=north,powered=false]"); }
@@ -190,6 +190,12 @@ final class DiveAttractions {
             level.sendParticles(ParticleTypes.GLOW, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 3, 0.2, 0.3, 0.2, 0.01);
         }
         for (Shrine s : shrines) {
+            if (s.state == ShrineState.GUARDED && (s.guardian == null || s.guardian.isRemoved() && !s.guardian.isDeadOrDying())) {
+                // The guardian went without being beaten (an operator, a lost chunk): the choice is open again rather than lost.
+                s.guardian = null;
+                s.state = ShrineState.CHOOSING;
+                AscensionDungeonsLog.LOG.info("[dive] pearl shrine at {} lost its guardian unbeaten: the choice is open again", s.pos);
+            }
             if (!near(players, s.pos, 40) || !level.isLoaded(s.pos)) continue;
             String text = switch (s.state) {
                 case WAITING -> "Pearl Shrine: " + s.pearls + " of " + PEARLS_NEEDED + " pearls set";
@@ -321,6 +327,18 @@ final class DiveAttractions {
         s.state = ShrineState.GUARDED;
         dive.sound(s.pos, SoundEvents.ELDER_GUARDIAN_CURSE, 0.8f, 1.1f);
         dive.host().say(p.getGameProfile().getName() + " woke the shrine's guardian! Beat it for an Epic chest.", ChatFormatting.LIGHT_PURPLE);
+    }
+
+    /** A chest still sealed in a full valve tank: the guide does not send a new player to it. */
+    boolean sealed(BlockPos chest) {
+        for (Tank t : tanks.values()) if (!t.drained && t.chest.equals(chest)) return true;
+        return false;
+    }
+
+    /** A shrine's guardian: never let go when the party walks off, or the shrine would wait for it forever. */
+    boolean guards(Mob mob) {
+        for (Shrine s : shrines) if (s.guardian == mob) return true;
+        return false;
     }
 
     /** Something died: if it was a shrine's guardian, its Epic chest rises. True when it was. */
