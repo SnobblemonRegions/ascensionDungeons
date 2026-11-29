@@ -44,6 +44,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     private final com.ascensiondungeons.run.CombatTuning tuning;
     /** How fast the dungeon's Pokémon move, as a share of Cobblemon's own speed. */
     private final double enemyMoveSpeedScale;
+    /** Share of an enemy hit's knockback that a player keeps (0.25 = a quarter). */
+    private static final double ENEMY_KNOCKBACK_KEPT = 0.25;
     private static final net.minecraft.resources.ResourceLocation ENEMY_PACE = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ascensiondungeons", "enemy_pace");
     private final Set<ServerLevel> watched = new HashSet<>();
     private final Map<UUID, Long> downedUntil = new HashMap<>();
@@ -393,7 +395,14 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         }
         boolean enemySide = !(attacker instanceof PokemonEntity ape) || !ape.getPokemon().isPlayerOwned();
         float dealt = (float) (tuning.damage(base * factor * stab * eff * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0), enemySide) + flat);
+        Vec3 before = target.getDeltaMovement();
         boolean hurt = target.hurt(level.damageSources().mobAttack(attacker), dealt);
+        // Enemy hits shove the player far less: keep only a fraction of the knockback the hit added (the rest was pure frustration in playtests).
+        if (hurt && enemySide && target instanceof net.minecraft.world.entity.player.Player) {
+            Vec3 kick = target.getDeltaMovement().subtract(before);
+            target.setDeltaMovement(before.add(kick.scale(ENEMY_KNOCKBACK_KEPT)));
+            target.hurtMarked = true;
+        }
         Vec3 at = target.position().add(0, target.getBbHeight() * 0.5, 0);
         if (crit) level.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT, at.x, at.y, at.z, 12, 0.3, 0.3, 0.3, 0.2);
         if (hurt && affixes != null) {
