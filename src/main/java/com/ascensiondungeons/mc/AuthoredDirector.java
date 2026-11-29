@@ -643,16 +643,23 @@ public final class AuthoredDirector implements ArenaDirector {
             var chosen = pick(def);
             if (chosen != null) {
                 int rolled = com.ascensiondungeons.run.SpawnTable.level(chosen, rng);
+                int extra = Math.max(0, partySizeAtStart - 1) * Jx.i(Jx.o(layout.data().pokemon, "scaling"), "perPlayer", 0) + Jx.i(def, "levelBonus", 0);
+                int authored = Math.min(100, rolled + extra);
                 // In a dive the pools are bands around the party's own Pokémon; elsewhere the authored levels stand.
                 String pool = Jx.s(def, "pokemon", null);
                 if (dive != null && teamLevels().scales(pool) && dive.teamLevel() > 0) {
                     int[] span = poolSpan(pool);
                     rolled = teamLevels().level(pool, rolled, span[0], span[1], dive.teamLevel());
                 }
-                int lvl = rolled + Math.max(0, partySizeAtStart - 1) * Jx.i(Jx.o(layout.data().pokemon, "scaling"), "perPlayer", 0)
-                        + Jx.i(def, "levelBonus", 0);
+                int lvl = rolled + extra;
                 Mob pk = pokemon.spawn(level, chosen.species, Math.min(100, lvl), world(cell), rng.nextFloat() * 360f);
-                if (pk != null) { aggressors.add(pk); return pk; }
+                if (pk != null) {
+                    // A player's health does not grow with levels: hits on players use the level the dungeon authored (with its band and
+                    // stage bonuses), so matching enemies to a strong team never makes them one-shot the player.
+                    if (authored != Math.min(100, lvl)) pk.addTag(AuthoredCombat.PLAYER_DAMAGE_LEVEL + authored);
+                    aggressors.add(pk);
+                    return pk;
+                }
             }
             var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse(Jx.s(def, "entity", "minecraft:zombie"))).orElse(null);
             if (type == null || !(type.create(level) instanceof Mob mob)) return null;

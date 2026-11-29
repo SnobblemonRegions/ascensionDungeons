@@ -221,8 +221,21 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             if (h instanceof PokemonEntity hp) prepare(hp, level);
             if (target == null) continue;
             int lvl = h instanceof PokemonEntity pe ? pe.getPokemon().getLevel() : 20;
+            if (target instanceof net.minecraft.world.entity.player.Player) lvl = playerDamageLevel(h, lvl);
             attack(h, target, now, 2.0 + lvl * 0.1);
         }
+    }
+
+    /** Tag prefix on an enemy whose level was matched to the party: the level its hits on players are reckoned at. */
+    static final String PLAYER_DAMAGE_LEVEL = "ascensiondungeons_plvl_";
+
+    /** The level an enemy's hits on a player are reckoned at: its authored level when it was matched to the party, else its own. */
+    static int playerDamageLevel(Mob enemy, int own) {
+        for (String t : enemy.getTags()) {
+            if (!t.startsWith(PLAYER_DAMAGE_LEVEL)) continue;
+            try { return Integer.parseInt(t.substring(PLAYER_DAMAGE_LEVEL.length())); } catch (NumberFormatException e) { return own; }
+        }
+        return own;
     }
 
     /** First time a Pokemon is seen in a fight: Bracing Entry (a short resistance) and Swift Strike (faster movement). */
