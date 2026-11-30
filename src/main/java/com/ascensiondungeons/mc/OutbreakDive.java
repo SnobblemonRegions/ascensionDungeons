@@ -5,6 +5,7 @@ import com.ascensiondungeons.gen.authored.AuthoredLayout;
 import com.ascensiondungeons.gen.authored.Jx;
 import com.ascensiondungeons.outbreak.Aggro;
 import com.ascensiondungeons.outbreak.ChestRarity;
+import com.ascensiondungeons.outbreak.HealthPotions;
 import com.ascensiondungeons.outbreak.DepthBands;
 import com.ascensiondungeons.outbreak.SetPieces;
 import com.ascensiondungeons.outbreak.DiveSettlement;
@@ -278,6 +279,8 @@ public final class OutbreakDive {
     private final DiveCoach coach;
     /** Players who have had their opening words, whichever kind. */
     private final Set<UUID> greeted = new HashSet<>();
+    /** Players already topped up to the dive's health this dive. */
+    private final Set<UUID> toppedUp = new HashSet<>();
     /** Players who left by paying the toll (as opposed to past the gatekeeper). */
     private final Set<UUID> tolled = new HashSet<>();
     /** Players who left on their free first extraction. */
@@ -464,6 +467,13 @@ public final class OutbreakDive {
             nextWaveAt = now + waveEvery;
         }
         for (ServerPlayer p : players) if (greeted.add(p.getUUID())) greet(p);
+        // More health inside a dive. Topped up once per dive, not on every rejoin, so logging out and back in never heals.
+        int health = Jx.i(cfg, "playerHealth", DiveHealth.DEFAULT);
+        for (ServerPlayer p : players) {
+            if (settled.contains(p.getUUID())) { DiveHealth.release(p); continue; }
+            DiveHealth.hold(p, health);
+            if (toppedUp.add(p.getUUID())) p.setHealth(p.getMaxHealth());
+        }
         // Anyone who walked out or dropped off without extracting keeps only what they banked.
         for (Map.Entry<UUID, Run.Member> e : host.run().members().entrySet())
             if (e.getValue().presence() == Run.Presence.LEFT && !settled.contains(e.getKey())) settle(e.getKey(), Haul.Exit.LEFT);
@@ -1655,6 +1665,27 @@ public final class OutbreakDive {
      * Lootr is filling this chest for this player: now and then it holds a Pokémon capsule. The chance comes from the chest (its
      * rarity, or the set piece guarding it); the tier from the dive's difficulty and the chest's band. Only with Cobblemon.
      */
+    /** Lootr is filling this chest for this player: what the dive adds to it (health potions, now and then a Pokémon capsule). */
+    List<net.minecraft.world.item.ItemStack> chestExtras(ServerPlayer player, BlockPos pos) {
+        List<net.minecraft.world.item.ItemStack> out = new ArrayList<>(potionsFor(player, pos));
+        out.addAll(findsFor(player, pos));
+        return out;
+    }
+
+    /** Health potions in this chest for this player, by the chest's rarity as it stands now. Dive-only, like essence goods. */
+    private List<net.minecraft.world.item.ItemStack> potionsFor(ServerPlayer player, BlockPos pos) {
+        pos = canon(pos);
+        if (closed || settled.contains(player.getUUID())) return List.of();
+        Feature f = features.get(pos);
+        if (f == null || f.rarity == null) return List.of();
+        HealthPotions.Roll roll = HealthPotions.roll(outbreakRarity(f), host.random());
+        if (roll == null) return List.of();
+        var stack = DiveHealth.potion(roll.strength(), roll.count());
+        RunLoot.markDiveOnly(stack, runId());
+        AscensionDungeonsLog.LOG.info("[dive] run {} {} found {} x{} in a {} chest", runId(), player.getGameProfile().getName(), roll.strength().label, roll.count(), outbreakRarity(f));
+        return List.of(stack);
+    }
+
     List<net.minecraft.world.item.ItemStack> findsFor(ServerPlayer player, BlockPos pos) {
         pos = canon(pos);
         if (closed || settled.contains(player.getUUID()) || Capsules.releaser == null) return List.of();

@@ -169,6 +169,10 @@ public final class AscensionDungeons implements ModInitializer {
             } catch (RuntimeException e) {
                 AscensionDungeonsLog.LOG.error("Chest rig tick failed", e);
             }
+            // The dive's extra health stays in the dive: off anyone who is not in a run level (left, extracted, knocked out, rejoined).
+            FantasyRunHost rh = runHost;
+            for (var p : server.getPlayerList().getPlayers())
+                if (rh == null || !rh.isRunLevel(p.level())) com.ascensiondungeons.mc.DiveHealth.release(p);
             RunManager m = manager;
             if (m == null) return;
             try {
