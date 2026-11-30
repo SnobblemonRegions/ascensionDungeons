@@ -80,6 +80,10 @@ public final class AscensionDungeons implements ModInitializer {
         });
         // A player who logged off inside a run is out of it for good, and its level may be gone: send them back where they came from.
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            String unguarded = com.ascensiondungeons.compat.CobbleStrikeDives.unguardedReason();
+            if (unguarded != null && handler.getPlayer().hasPermissions(2))
+                handler.getPlayer().sendSystemMessage(net.minecraft.network.chat.Component.literal("[Ascension Dungeons] " + unguarded
+                        + ": CobbleStrike is running everywhere and dive enemies will vanish. See the server log.").withStyle(net.minecraft.ChatFormatting.RED));
             FantasyRunHost h = runHost;
             RunManager m = manager;
             // Within the disconnect grace the run takes them back instead; only someone who is out of it is sent home.
@@ -109,7 +113,10 @@ public final class AscensionDungeons implements ModInitializer {
             FantasyRunHost host = new FantasyRunHost(server, cfg);
             runHost = host;
             com.ascensiondungeons.compat.CobbleStrikeDives.runLevels(host::isRunLevel);
-            if (com.ascensiondungeons.compat.CobbleStrikeDives.present())
+            String unguarded = com.ascensiondungeons.compat.CobbleStrikeDives.unguardedReason();
+            if (unguarded != null)
+                AscensionDungeonsLog.LOG.error("{}. CobbleStrike now runs EVERYWHERE and dive enemies vanish instead of dying: remove CobbleStrike or install a matching build. See docs/cobblestrike-dives.md.", unguarded);
+            else if (com.ascensiondungeons.compat.CobbleStrikeDives.present())
                 AscensionDungeonsLog.LOG.info("CobbleStrike {}: the players' real-time combat inside dives, off everywhere else", com.ascensiondungeons.compat.CobbleStrikeDives.PINNED);
             manager = new RunManager(host, cfg, () -> ThreadLocalRandom.current().nextLong());
             java.util.List<com.ascensiondungeons.mc.ArenaDirector> systems = new java.util.ArrayList<>();
