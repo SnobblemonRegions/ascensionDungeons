@@ -143,5 +143,49 @@
       "strength": 0,
       "colour": 8046412
     }
-  ]
+  ],
+  "attractions": {
+    "_doc": "Things to do besides chests, themed for this dungeon (tools/outbreak/attraction_themes.py): a hidden merchant in some dives, a shrine fed with tokens found around the Depths, and a sealed tank drained by turning its valves in order.",
+    "merchantChance": 0.5,
+    "shrines": 1,
+    "pearls": 5,
+    "valvePuzzles": 1,
+    "valves": 3,
+    "rerollCost": 8,
+    "shop": [
+      {
+        "item": "minecraft:splash_potion",
+        "potion": "minecraft:strong_healing",
+        "cost": 4
+      },
+      {
+        "item": "minecraft:potion",
+        "potion": "minecraft:long_swiftness",
+        "cost": 3
+      },
+      {
+        "item": "minecraft:potion",
+        "potion": "minecraft:long_night_vision",
+        "cost": 3
+      },
+      {
+        "item": "minecraft:golden_apple",
+        "cost": 6
+      }
+    ],
+    "theme": {
+      "merchant": "Rootwise Gardener",
+      "shrine": "Seed Shrine",
+      "token": "seed pod",
+      "tokens": "seed pods",
+      "shrineBase": "minecraft:moss_block",
+      "shrineBlock": "minecraft:flowering_azalea",
+      "tokenBlock": "minecraft:potted_flowering_azalea_bush",
+      "tankBase": "minecraft:mossy_stone_bricks",
+      "tankWall": "minecraft:green_stained_glass",
+      "tankFill": "minecraft:water",
+      "tank": "Overgrown cistern",
+      "valveBase": "minecraft:mossy_cobblestone"
+    }
+  }
 }

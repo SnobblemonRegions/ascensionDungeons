@@ -9,6 +9,7 @@ RES = os.path.join(ROOT, 'src/main/resources/data/ascensiondungeons/dungeons')
 # type: (tier, wild_low, wild_mid, trial, boss, raid pool, boss level)
 T = {
     'grass': (2, 'bulbasaur oddish bellsprout hoppip sunkern budew snivy', 'ivysaur gloom weepinbell skiploom sunflora roselia servine', 'torterra sceptile roserade leafeon ludicolo breloom venusaur', 'venusaur sceptile torterra roserade', 'venusaur sceptile torterra virizion', 55),
+    'fire': (2, 'charmander vulpix growlithe ponyta slugma torchic numel', 'charmeleon combusken quilava rapidash magcargo camerupt monferno', 'arcanine ninetales magmortar flareon typhlosion infernape blaziken', 'charizard arcanine typhlosion blaziken', 'moltres entei heatran charizard', 55),
     'electric': (2, 'pikachu voltorb mareep shinx elekid pachirisu electrike', 'raichu electrode flaaffy luxio electabuzz emolga manectric', 'jolteon ampharos luxray electivire magnezone zebstrika raichu', 'raichu electivire luxray ampharos', 'zapdos raikou electivire luxray', 55),
     'ice': (3, 'snorunt swinub snover sneasel spheal vanillite cubchoo', 'glalie piloswine abomasnow sneasel vanillish beartic dewgong', 'weavile mamoswine froslass glaceon cloyster lapras walrein', 'glalie mamoswine weavile abomasnow', 'articuno regice glastrier kyurem', 58),
     'flying': (2, 'pidgey spearow starly taillow wingull swablu rufflet', 'pidgeotto fearow staravia swellow pelipper altaria braviary', 'pidgeot staraptor swanna honchkrow skarmory tropius togekiss', 'pidgeot staraptor braviary togekiss', 'articuno zapdos lugia tornadus', 55),

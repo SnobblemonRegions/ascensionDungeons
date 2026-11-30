@@ -143,5 +143,49 @@
       "strength": 0.9,
       "colour": 11968822
     }
-  ]
+  ],
+  "attractions": {
+    "_doc": "Things to do besides chests, themed for this dungeon (tools/outbreak/attraction_themes.py): a hidden merchant in some dives, a shrine fed with tokens found around the Depths, and a sealed tank drained by turning its valves in order.",
+    "merchantChance": 0.5,
+    "shrines": 1,
+    "pearls": 5,
+    "valvePuzzles": 1,
+    "valves": 3,
+    "rerollCost": 8,
+    "shop": [
+      {
+        "item": "minecraft:splash_potion",
+        "potion": "minecraft:strong_healing",
+        "cost": 4
+      },
+      {
+        "item": "minecraft:potion",
+        "potion": "minecraft:long_swiftness",
+        "cost": 3
+      },
+      {
+        "item": "minecraft:potion",
+        "potion": "minecraft:long_night_vision",
+        "cost": 3
+      },
+      {
+        "item": "minecraft:golden_apple",
+        "cost": 6
+      }
+    ],
+    "theme": {
+      "merchant": "Cairnstone Trader",
+      "shrine": "Cairn Shrine",
+      "token": "runestone",
+      "tokens": "runestones",
+      "shrineBase": "minecraft:polished_tuff",
+      "shrineBlock": "minecraft:chiseled_tuff",
+      "tokenBlock": "minecraft:pointed_dripstone[thickness=tip,vertical_direction=up,waterlogged=false]",
+      "tankBase": "minecraft:tuff_bricks",
+      "tankWall": "minecraft:glass",
+      "tankFill": "minecraft:water",
+      "tank": "Sealed rock pool",
+      "valveBase": "minecraft:polished_tuff"
+    }
+  }
 }

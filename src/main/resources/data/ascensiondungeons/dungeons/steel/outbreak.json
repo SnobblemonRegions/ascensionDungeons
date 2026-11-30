@@ -143,5 +143,49 @@
       "strength": 0.7,
       "colour": 12040142
     }
-  ]
+  ],
+  "attractions": {
+    "_doc": "Things to do besides chests, themed for this dungeon (tools/outbreak/attraction_themes.py): a hidden merchant in some dives, a shrine fed with tokens found around the Depths, and a sealed tank drained by turning its valves in order.",
+    "merchantChance": 0.5,
+    "shrines": 1,
+    "pearls": 5,
+    "valvePuzzles": 1,
+    "valves": 3,
+    "rerollCost": 8,
+    "shop": [
+      {
+        "item": "minecraft:splash_potion",
+        "potion": "minecraft:strong_healing",
+        "cost": 4
+      },
+      {
+        "item": "minecraft:potion",
+        "potion": "minecraft:long_swiftness",
+        "cost": 3
+      },
+      {
+        "item": "minecraft:potion",
+        "potion": "minecraft:long_night_vision",
+        "cost": 3
+      },
+      {
+        "item": "minecraft:golden_apple",
+        "cost": 6
+      }
+    ],
+    "theme": {
+      "merchant": "Foundry Quartermaster",
+      "shrine": "Anvil Shrine",
+      "token": "steel core",
+      "tokens": "steel cores",
+      "shrineBase": "minecraft:iron_block",
+      "shrineBlock": "minecraft:anvil[facing=north]",
+      "tokenBlock": "minecraft:heavy_core[waterlogged=false]",
+      "tankBase": "minecraft:polished_deepslate",
+      "tankWall": "minecraft:glass",
+      "tankFill": "minecraft:water",
+      "tank": "Sealed quench tank",
+      "valveBase": "minecraft:iron_block"
+    }
+  }
 }

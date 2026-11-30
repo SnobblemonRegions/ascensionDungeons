@@ -10,7 +10,7 @@ _Avoid_: instance, session (a session is the mechanics state of one authored run
 
 **Authored dungeon**: A hand-designed dungeon: a schematic plus a `layout.json` declaring rooms, mechanics, hazards, encounters and bosses.
 
-**Type dungeon**: An authored dungeon named after a Pokémon type (`water`, `ghost`, ...). These are the current dungeons, and every one is an Outbreak dive. Seventeen exist; Fire does not yet.
+**Type dungeon**: An authored dungeon named after a Pokémon type (`water`, `ghost`, ...). These are the current dungeons, and every one is an Outbreak dive. All eighteen exist; Fire (the Crucible of the First Flame) was the last.
 _Avoid_: using it for the district generator's "type pilot".
 
 **Outdated dungeon**: Any dungeon not named after a Pokémon type: Cinderforge, the Halloween graveyard, the biome districts and the type pilot. Left as they are; nothing new is built on them.

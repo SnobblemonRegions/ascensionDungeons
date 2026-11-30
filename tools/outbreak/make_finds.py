@@ -11,7 +11,7 @@ Edit the tables and re-run; do not hand-edit the output.
 """
 import json, os, sys, zipfile
 
-TYPES = ["normal", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock",
+TYPES = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock",
          "ghost", "dragon", "dark", "steel", "fairy"]
 
 # Types with no starters of their own: a few partner-like first stages that feel like a find.
@@ -31,7 +31,7 @@ EXTRA_STANDARD = {
 # Types with no pseudo-legendary of their own: a hand-picked signature rarity.
 SIGNATURES = {
     "normal": ["porygon"], "water": ["lapras", "feebas"], "grass": ["tropius"], "electric": ["rotom"], "poison": ["skrelp", "salandit"],
-    "ice": ["lapras"], "flying": ["noibat"], "bug": ["larvesta"], "fairy": ["mimikyu", "hatenna"], "fighting": ["hawlucha"],
+    "ice": ["lapras"], "fire": ["larvesta", "turtonator"], "flying": ["noibat"], "bug": ["larvesta"], "fairy": ["mimikyu", "hatenna"], "fighting": ["hawlucha"],
 }
 
 def main(jar, dungeons):

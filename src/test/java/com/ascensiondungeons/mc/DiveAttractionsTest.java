@@ -13,7 +13,7 @@ class DiveAttractionsTest {
     void aTanksWaterStandsOnlyOverItsChestSealedInGlassOnEverySide() {
         BlockPos chest = new BlockPos(10, 64, -3);
         Map<BlockPos, String> put = new HashMap<>();
-        DiveAttractions.tank(chest, (pos, name) -> assertNull(put.put(pos.immutable(), name), "placed twice: " + pos));
+        DiveAttractions.tank(chest, com.ascensiondungeons.outbreak.AttractionTheme.WATER, (pos, name) -> assertNull(put.put(pos.immutable(), name), "placed twice: " + pos));
         assertFalse(put.containsKey(chest), "the chest's own block is left for the chest");
         assertEquals("minecraft:prismarine_bricks", put.get(chest.below()), "a solid floor, so the chest can be hidden under its rig");
         BlockPos water = chest.above();
