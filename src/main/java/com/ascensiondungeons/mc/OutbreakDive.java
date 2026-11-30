@@ -336,7 +336,7 @@ public final class OutbreakDive {
         this.params = new OutbreakClock.Params(ticks(Jx.d(c, "secondsPerStage", 180)), Jx.i(c, "maxStage", 5), Jx.d(c, "spawnStep", 0.25),
                 Jx.d(c, "eliteStep", 0.06), Jx.d(c, "eliteCap", 0.3), Jx.i(c, "stagesPerTierStep", 2));
         JsonObject w = Jx.o(cfg, "waves");
-        this.waves = new WavePlanner(Jx.i(w, "base", 2), Jx.i(w, "perStage", 1), Jx.i(w, "perExtraPlayer", 1), Jx.i(w, "maxAlive", 14));
+        this.waves = new WavePlanner(Jx.i(w, "base", 2), Jx.i(w, "perStage", 1), Jx.i(w, "perExtraPlayer", 1), Jx.i(w, "maxAlive", 6), Jx.i(w, "maxAlivePerExtraPlayer", 2));
         this.waveEvery = ticks(Jx.d(w, "everySeconds", 40));
         JsonObject p = Jx.o(cfg, "portal");
         this.portal = new ExtractionPortal(new ExtractionPortal.Params(ticks(Jx.d(p, "windowSeconds", 30)), Jx.i(p, "growthPercent", 25)));
@@ -953,7 +953,7 @@ public final class OutbreakDive {
         if (room == null) return out;
         int band = host.layout().band(host.run().seed(), room);
         // A deeper band adds to an ordinary wave, but never past the cap on enemies alive.
-        if (regular) count = Math.min(count + DepthBands.extraEnemies(band), Math.max(0, waves.maxAlive() - enemies.size()));
+        if (regular) count = Math.min(count + DepthBands.extraEnemies(band), Math.max(0, waves.cap(players.size()) - enemies.size()));
         JsonObject elite = Jx.o(cfg, "elite");
         int placed = 0;
         for (int tries = 0; tries < count * 16 && placed < count; tries++) {
@@ -1117,9 +1117,18 @@ public final class OutbreakDive {
         List<Tactics.Candidate> cs = new ArrayList<>(candidates.size());
         int locked = -1;
         double sight = Aggro.Ranges.DEFAULT.sight();
+        // Pokémon fight Pokémon: while one of the players' Pokémon is close, a trainer counts as much farther away than they are, so
+        // enemies take on the Pokémon and only go for the trainer when it is much nearer. Hunters and ambushers still dive the trainer
+        // more readily. (A player has 20 health; a crowd that picks the trainer drops them in seconds.)
+        boolean pokemonNear = false;
+        for (LivingEntity c : candidates)
+            if (!(c instanceof net.minecraft.world.entity.player.Player) && c instanceof net.minecraft.world.entity.OwnableEntity o && o.getOwnerUUID() != null
+                    && en.mob.distanceToSqr(c) < POKEMON_FIRST_RANGE * POKEMON_FIRST_RANGE) { pokemonNear = true; break; }
+        double trainerFactor = !pokemonNear ? 1.0 : en.style == Aggro.Style.HUNTER || en.style == Aggro.Style.AMBUSHER ? 1.5 * 1.5 : 3.0 * 3.0;
         for (int i = 0; i < candidates.size(); i++) {
             LivingEntity c = candidates.get(i);
             double dist = en.mob.distanceToSqr(c);
+            if (c instanceof net.minecraft.world.entity.player.Player) dist *= trainerFactor;
             cs.add(new Tactics.Candidate(dist > sight * sight ? 1e9 : dist, c.getHealth() / Math.max(1f, c.getMaxHealth()), en.threat.of(c.getUUID(), now)));
             if (c.getUUID().equals(en.locked)) locked = i;
         }
@@ -1128,6 +1137,9 @@ public final class OutbreakDive {
         if (!candidates.get(pick).getUUID().equals(en.locked)) { en.locked = candidates.get(pick).getUUID(); en.lockUntil = now + p.lockTicks(); }
         return pick;
     }
+
+    /** How close one of the players' Pokémon must be for enemies to take it on first. */
+    static final double POKEMON_FIRST_RANGE = 12;
 
     /** Something in this dive was hurt: an enemy remembers who did it, so it can turn on them. */
     void hurt(LivingEntity victim, net.minecraft.world.damagesource.DamageSource source, float amount) {
