@@ -88,6 +88,7 @@ final class DiveAttractions {
     private record Good(ItemStack stack, int cost) {}
 
     private final OutbreakDive dive;
+    private final com.ascensiondungeons.outbreak.AttractionTheme theme;
     private final Essence essence = new Essence();
     private final String essenceName;
     private final List<Good> goods = new ArrayList<>();
@@ -106,6 +107,7 @@ final class DiveAttractions {
 
     DiveAttractions(OutbreakDive dive, List<Attractions.Spot> spots, JsonObject cfg, String type) {
         this.dive = dive;
+        this.theme = com.ascensiondungeons.outbreak.AttractionTheme.of(cfg);
         this.essenceName = Essence.name(type);
         this.rerollCost = Math.max(1, Jx.i(cfg, "rerollCost", 8));
         for (JsonElement e : Jx.a(cfg, "shop")) {
@@ -144,24 +146,24 @@ final class DiveAttractions {
      * The blocks an attraction stands for at its spot, as (position, block state) pairs. Pure, so the chunk generator places exactly
      * what the dive later changes. The tank chest itself is placed by the caller (a Lootr chest with its loot table).
      */
-    static void blocks(Attractions.Spot s, BlockPos at, BiConsumer<BlockPos, String> put) {
+    static void blocks(Attractions.Spot s, BlockPos at, com.ascensiondungeons.outbreak.AttractionTheme theme, BiConsumer<BlockPos, String> put) {
         switch (s.kind()) {
             case MERCHANT -> { }                                   // stands on the room's own floor: no stray block under it
-            case SHRINE -> { put.accept(at.below(), "minecraft:dark_prismarine"); put.accept(at, "minecraft:conduit"); }
-            case PEARL -> put.accept(at, "minecraft:sea_pickle[pickles=1,waterlogged=false]");
-            case VALVE -> { put.accept(at.below(), "minecraft:waxed_cut_copper"); put.accept(at, "minecraft:lever[face=floor,facing=north,powered=false]"); }
-            case VALVE_TANK -> tank(at, put);
+            case SHRINE -> { put.accept(at.below(), theme.shrineBase()); put.accept(at, theme.shrineBlock()); }
+            case PEARL -> put.accept(at, theme.tokenBlock());
+            case VALVE -> { put.accept(at.below(), theme.valveBase()); put.accept(at, "minecraft:lever[face=floor,facing=north,powered=false]"); }
+            case VALVE_TANK -> tank(at, theme, put);
         }
     }
 
     /** A 3x3 glass tank round the chest, two blocks high under a glass lid, with water standing over the chest. */
-    static void tank(BlockPos chest, BiConsumer<BlockPos, String> put) {
-        put.accept(chest.below(), "minecraft:prismarine_bricks");
+    static void tank(BlockPos chest, com.ascensiondungeons.outbreak.AttractionTheme theme, BiConsumer<BlockPos, String> put) {
+        put.accept(chest.below(), theme.tankBase());
         for (int dy = 0; dy <= 2; dy++)
             for (int dx = -1; dx <= 1; dx++)
                 for (int dz = -1; dz <= 1; dz++) {
                     if (dx == 0 && dz == 0 && dy == 0) continue;
-                    put.accept(chest.offset(dx, dy, dz), dx == 0 && dz == 0 && dy == 1 ? "minecraft:water" : "minecraft:glass");
+                    put.accept(chest.offset(dx, dy, dz), dx == 0 && dz == 0 && dy == 1 ? theme.tankFill() : theme.tankWall());
                 }
     }
 
@@ -198,9 +200,9 @@ final class DiveAttractions {
             }
             if (!near(players, s.pos, 40) || !level.isLoaded(s.pos)) continue;
             String text = switch (s.state) {
-                case WAITING -> "Pearl Shrine: " + s.pearls + " of " + PEARLS_NEEDED + " pearls set";
-                case CHOOSING -> "Pearl Shrine: choose your reward";
-                case GUARDED -> "Pearl Shrine: defeat its guardian";
+                case WAITING -> theme.shrine() + ": " + s.pearls + " of " + PEARLS_NEEDED + " " + theme.tokens() + " set";
+                case CHOOSING -> theme.shrine() + ": choose your reward";
+                case GUARDED -> theme.shrine() + ": defeat its guardian";
                 case DONE -> null;
             };
             label(s.pos, 1.4, text, 0xF2E6C9);
@@ -209,7 +211,7 @@ final class DiveAttractions {
         }
         for (Tank t : tanks.values()) {
             if (!near(players, t.chest, 40) || !level.isLoaded(t.chest)) continue;
-            label(t.chest, 3.4, t.drained ? null : "Sealed tank: turn its valves, fewest bands first", 0x7FD8E8);
+            label(t.chest, 3.4, t.drained ? null : theme.tank() + ": turn its valves, fewest bands first", 0x7FD8E8);
             for (int i = 0; i < t.valves.size(); i++) {
                 BlockPos v = t.valves.get(i);
                 if (v == null) continue;
@@ -230,7 +232,7 @@ final class DiveAttractions {
                 t.setInvulnerable(true);
                 t.setPersistenceRequired();
                 t.setDespawnDelay(0);
-                t.setCustomName(Component.literal("Tidewise Peddler").withStyle(ChatFormatting.AQUA));
+                t.setCustomName(Component.literal(theme.merchant()).withStyle(ChatFormatting.AQUA));
                 t.setCustomNameVisible(true);
                 t.addTag(MERCHANT_TAG);
                 level.addFreshEntity(t);
@@ -239,7 +241,7 @@ final class DiveAttractions {
         }
         for (ServerPlayer p : players) {
             if (p.blockPosition().distSqr(merchantAt) > 6 * 6 || !metMerchant.add(p.getUUID())) continue;
-            p.sendSystemMessage(Component.literal("You found the Tidewise Peddler, hiding down here. It trades for " + essenceName
+            p.sendSystemMessage(Component.literal("You found the " + theme.merchant() + ", hiding down here. It trades for " + essenceName
                     + ": right-click it.").withStyle(ChatFormatting.AQUA));
             dive.sound(merchantAt, SoundEvents.WANDERING_TRADER_YES, 0.8f, 1f);
         }
@@ -251,7 +253,7 @@ final class DiveAttractions {
     InteractionResult blockUsed(ServerPlayer p, BlockPos pos, boolean mainHand) {
         for (Tank t : tanks.values()) {
             if (!t.drained && t.chest.equals(pos)) {
-                if (mainHand) p.displayClientMessage(Component.literal("The tank is full. Drain it: turn its valves, fewest bands first.").withStyle(ChatFormatting.YELLOW), true);
+                if (mainHand) p.displayClientMessage(Component.literal(theme.tank() + ": drain it first. Turn its valves, fewest bands first.").withStyle(ChatFormatting.YELLOW), true);
                 return InteractionResult.FAIL;
             }
         }
@@ -260,7 +262,7 @@ final class DiveAttractions {
             pearls.remove(pos);
             dive.host().level().setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             int held = pearlsHeld.merge(p.getUUID(), 1, Integer::sum);
-            p.displayClientMessage(Component.literal("A shrine pearl (" + held + " held). Set " + PEARLS_NEEDED + " in the Pearl Shrine.").withStyle(ChatFormatting.AQUA), true);
+            p.displayClientMessage(Component.literal("A " + theme.token() + " (" + held + " held). Set " + PEARLS_NEEDED + " in the " + theme.shrine() + ".").withStyle(ChatFormatting.AQUA), true);
             dive.sound(pos, SoundEvents.AMETHYST_CLUSTER_BREAK, 0.8f, 1.6f);
             return InteractionResult.SUCCESS;
         }
@@ -275,7 +277,7 @@ final class DiveAttractions {
             case WAITING -> {
                 int held = pearlsHeld.getOrDefault(p.getUUID(), 0);
                 if (held == 0) {
-                    p.displayClientMessage(Component.literal("Three pearls belong here. Find them around the Depths.").withStyle(ChatFormatting.YELLOW), true);
+                    p.displayClientMessage(Component.literal("Three " + theme.tokens() + " belong here. Find them around the Depths.").withStyle(ChatFormatting.YELLOW), true);
                     return InteractionResult.FAIL;
                 }
                 int set = Math.min(held, PEARLS_NEEDED - s.pearls);
@@ -283,11 +285,11 @@ final class DiveAttractions {
                 pearlsHeld.put(p.getUUID(), held - set);
                 dive.sound(s.pos, SoundEvents.CONDUIT_ACTIVATE, 0.7f, 1.2f);
                 if (s.pearls < PEARLS_NEEDED) {
-                    p.displayClientMessage(Component.literal("Pearls set: " + s.pearls + " of " + PEARLS_NEEDED + ".").withStyle(ChatFormatting.AQUA), true);
+                    p.displayClientMessage(Component.literal(theme.Tokens() + " set: " + s.pearls + " of " + PEARLS_NEEDED + ".").withStyle(ChatFormatting.AQUA), true);
                     return InteractionResult.SUCCESS;
                 }
                 s.state = ShrineState.CHOOSING;
-                dive.host().say(p.getGameProfile().getName() + " woke the Pearl Shrine.", ChatFormatting.AQUA);
+                dive.host().say(p.getGameProfile().getName() + " woke the " + theme.shrine() + ".", ChatFormatting.AQUA);
                 choose(p, s);
                 return InteractionResult.SUCCESS;
             }
@@ -307,7 +309,7 @@ final class DiveAttractions {
         box.setItem(GUARDIAN, button(Items.TRIDENT, "Wake the guardian", ChatFormatting.LIGHT_PURPLE,
                 "A strong guardian rises from the shrine.", "Beat it for an Epic chest."));
         p.openMenu(new SimpleMenuProvider((id, inv, pl) -> new ShopMenu(id, inv, box, Set.of(SAFE, GUARDIAN),
-                slot -> dive.host().later(1, () -> chosen(p, s, slot))), dive.screenTitle("Pearl Shrine")));
+                slot -> dive.host().later(1, () -> chosen(p, s, slot))), dive.screenTitle(theme.shrine())));
     }
 
     private void chosen(ServerPlayer p, Shrine s, int slot) {
@@ -395,13 +397,17 @@ final class DiveAttractions {
     private void drain(Tank t) {
         t.drained = true;
         ServerLevel level = dive.host().level();
-        List<BlockPos> water = new ArrayList<>(), glass = new ArrayList<>();
-        tank(t.chest, (pos, name) -> {
-            if (name.equals("minecraft:water")) water.add(pos);
-            else if (name.equals("minecraft:glass")) glass.add(pos);
+        // Whatever the theme sealed it with (water and glass in Water) goes; anything else standing there is left alone.
+        String fill = com.ascensiondungeons.outbreak.AttractionTheme.blockId(theme.tankFill()), wall = com.ascensiondungeons.outbreak.AttractionTheme.blockId(theme.tankWall());
+        List<BlockPos> sealed = new ArrayList<>();
+        tank(t.chest, theme, (pos, name) -> {
+            String id = com.ascensiondungeons.outbreak.AttractionTheme.blockId(name);
+            if (id.equals(fill) || id.equals(wall)) sealed.add(pos);
         });
-        for (BlockPos w : water) if (level.getBlockState(w).is(Blocks.WATER)) level.setBlock(w, Blocks.AIR.defaultBlockState(), 3);
-        for (BlockPos g : glass) if (level.getBlockState(g).is(Blocks.GLASS)) level.setBlock(g, Blocks.AIR.defaultBlockState(), 3);
+        for (BlockPos pos : sealed) {
+            String here = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
+            if (here.equals(fill) || here.equals(wall)) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+        }
         level.sendParticles(ParticleTypes.SPLASH, t.chest.getX() + 0.5, t.chest.getY() + 1, t.chest.getZ() + 0.5, 80, 0.8, 0.8, 0.8, 0.1);
         dive.sound(t.chest, SoundEvents.BUCKET_EMPTY, 1f, 0.7f);
         dive.sound(t.chest, SoundEvents.GLASS_BREAK, 0.8f, 0.9f);
@@ -417,7 +423,7 @@ final class DiveAttractions {
         for (int i = 0; i < goods.size(); i++) buttons.add(GOODS[i]);
         buttons.add(REROLL);
         p.openMenu(new SimpleMenuProvider((id, inv, pl) -> new ShopMenu(id, inv, box, buttons, slot -> buy(p, box, slot)),
-                dive.screenTitle("Tidewise Peddler")));
+                dive.screenTitle(theme.merchant())));
     }
 
     private void fillShop(ServerPlayer p, SimpleContainer box) {

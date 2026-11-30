@@ -1,6 +1,6 @@
 """Writes dungeons/<type>/outbreak.json for every type dungeon, from that dungeon's own layout.json.
 
-Usage: python tools/outbreak/make_outbreak_settings.py [src/main/resources/data/ascensiondungeons/dungeons]
+Usage: python tools/outbreak/make_outbreak_settings.py [src/main/resources/data/ascensiondungeons/dungeons] [--only=<type>]
 
 A dungeon is a type dungeon when its folder is named after a Pokemon type; anything else (cinderforge, halloween_graveyard) is
 outdated and is left alone. Pools, the trial, the locks and the themed fallback mobs come from the layout; the spells, colours
@@ -14,6 +14,7 @@ TYPES = ['normal', 'fire', 'water', 'grass', 'electric', 'ice', 'fighting', 'poi
 # (id, shown name, effect, damage, radius, warn s, cooldown s, range, strength)
 SPELLS = {
     'normal':   [('hyper_voice', 'Hyper Voice', 'push', 4, 4.0, 1.5, 12, 10, 0.9), ('swift', 'Swift', 'none', 5, 2.5, 1.2, 8, 14, 0), ('yawn', 'Yawn', 'slow', 1, 3.5, 2.0, 14, 10, 5)],
+    'fire':     [('flamethrower', 'Flamethrower', 'burn', 6, 2.5, 1.3, 10, 14, 4), ('fire_spin', 'Fire Spin', 'pull', 4, 3.5, 2.0, 14, 12, 0.5), ('heat_wave', 'Heat Wave', 'push', 5, 4.5, 1.8, 13, 10, 0.9)],
     'water':    [('whirlpool', 'Whirlpool', 'pull', 5, 3.5, 2.0, 14, 12, 0.5), ('water_spout', 'Water Spout', 'knockup', 4, 2.5, 1.5, 12, 10, 0.9), ('bubble_beam', 'Bubble Beam', 'slow', 3, 3.0, 1.5, 9, 14, 4)],
     'grass':    [('vine_whip', 'Vine Whip', 'pull', 4, 3.0, 1.5, 11, 12, 0.6), ('stun_spore', 'Stun Spore', 'slow', 2, 4.0, 2.0, 14, 10, 6), ('solar_beam', 'Solar Beam', 'none', 9, 2.5, 3.0, 18, 16, 0)],
     'electric': [('thunderbolt', 'Thunderbolt', 'none', 7, 2.0, 1.2, 10, 16, 0), ('thunder_wave', 'Thunder Wave', 'slow', 1, 4.0, 1.8, 14, 12, 6), ('discharge', 'Discharge', 'push', 5, 4.0, 1.5, 13, 8, 0.8)],
@@ -31,10 +32,10 @@ SPELLS = {
     'steel':    [('flash_cannon', 'Flash Cannon', 'none', 7, 2.5, 1.5, 10, 16, 0), ('metal_sound', 'Metal Sound', 'weaken', 2, 4.5, 1.8, 14, 10, 8), ('magnet_pull', 'Magnet Pull', 'pull', 4, 4.0, 2.0, 14, 14, 0.7)],
     'fairy':    [('moonblast', 'Moonblast', 'none', 7, 3.0, 1.8, 11, 16, 0), ('charm', 'Charm', 'weaken', 1, 4.0, 2.0, 14, 12, 8), ('fairy_wind', 'Fairy Wind', 'push', 4, 3.5, 1.3, 10, 12, 0.9)],
 }
-COLOUR = {'normal': 0xA8A77A, 'water': 0x6390F0, 'grass': 0x7AC74C, 'electric': 0xF7D02C, 'ice': 0x96D9D6, 'fighting': 0xC22E28, 'poison': 0xA33EA1,
+COLOUR = {'normal': 0xA8A77A, 'fire': 0xEE8130, 'water': 0x6390F0, 'grass': 0x7AC74C, 'electric': 0xF7D02C, 'ice': 0x96D9D6, 'fighting': 0xC22E28, 'poison': 0xA33EA1,
           'ground': 0xE2BF65, 'flying': 0xA98FF3, 'psychic': 0xF95587, 'bug': 0xA6B91A, 'rock': 0xB6A136, 'ghost': 0x735797, 'dragon': 0x6F35FC,
           'dark': 0x705746, 'steel': 0xB7B7CE, 'fairy': 0xD685AD}
-ENEMY = {'normal': 'Restless', 'water': 'Tidebound', 'grass': 'Overgrown', 'electric': 'Charged', 'ice': 'Rimebound', 'fighting': 'Sparring', 'poison': 'Blighted',
+ENEMY = {'normal': 'Restless', 'fire': 'Smouldering', 'water': 'Tidebound', 'grass': 'Overgrown', 'electric': 'Charged', 'ice': 'Rimebound', 'fighting': 'Sparring', 'poison': 'Blighted',
          'ground': 'Burrowing', 'flying': 'Stormborne', 'psychic': 'Mindlost', 'bug': 'Swarming', 'rock': 'Stonebound', 'ghost': 'Restless', 'dragon': 'Scaled',
          'dark': 'Shadowed', 'steel': 'Riveted', 'fairy': 'Bewitched'}
 
@@ -89,15 +90,24 @@ def build(tid, layout):
     }
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else 'src/main/resources/data/ascensiondungeons/dungeons'
+    args = [a for a in sys.argv[1:] if not a.startswith('--only=')]
+    only = [a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--only=')]
+    root = args[0] if args else 'src/main/resources/data/ascensiondungeons/dungeons'
     done, skipped = [], []
     for d in sorted(os.listdir(root)):
         path = os.path.join(root, d, 'layout.json')
         if not os.path.exists(path): continue
         if d not in TYPES: skipped.append(d); continue
+        if only and d not in only: continue
         with open(path) as f: layout = json.load(f)
-        with open(os.path.join(root, d, 'outbreak.json'), 'w') as f:
-            json.dump(build(d, layout), f, indent=2); f.write('\n')
+        out = os.path.join(root, d, 'outbreak.json')
+        built = build(d, layout)
+        # The attractions come from attraction_themes.py (Water's were hand-made): keep them across a re-run.
+        if os.path.exists(out):
+            with open(out, encoding='utf-8') as f: old = json.load(f)
+            if 'attractions' in old: built['attractions'] = old['attractions']
+        with open(out, 'w') as f:
+            json.dump(built, f, indent=2); f.write('\n')
         done.append(d)
     print('wrote outbreak.json for %d type dungeons: %s' % (len(done), ', '.join(done)))
     print('left alone (not named after a type): %s' % (', '.join(skipped) or 'none'))

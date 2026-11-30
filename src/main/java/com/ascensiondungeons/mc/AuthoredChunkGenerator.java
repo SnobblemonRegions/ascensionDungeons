@@ -267,10 +267,19 @@ public final class AuthoredChunkGenerator extends ChunkGenerator {
      * The blocks of this run's attractions that fall in this chunk (DiveAttractions#blocks says which). Only into air, so a tank's glass
      * never cuts into a wall. A valve tank's chest is a Lootr chest with a Rare table, like a feature chest.
      */
+    private com.ascensiondungeons.outbreak.AttractionTheme attractionTheme;
+
+    /** This dungeon's attraction theme (names and blocks), from its outbreak.json. */
+    private com.ascensiondungeons.outbreak.AttractionTheme attractionTheme() {
+        if (attractionTheme == null) attractionTheme = com.ascensiondungeons.outbreak.AttractionTheme.of(
+                layout.outbreak() == null ? null : com.ascensiondungeons.gen.authored.Jx.o(layout.outbreak(), "attractions"));
+        return attractionTheme;
+    }
+
     private void attractions(WorldGenLevel level, int x0, int z0, java.util.Optional<net.minecraft.world.level.block.Block> lootr) {
         for (var spot : OutbreakDive.lootrInstalled() ? layout.attractions(seed) : java.util.List.<com.ascensiondungeons.outbreak.Attractions.Spot>of()) {
             BlockPos at = toWorld(spot.cell());
-            DiveAttractions.blocks(spot, at, (pos, name) -> {
+            DiveAttractions.blocks(spot, at, attractionTheme(), (pos, name) -> {
                 if (pos.getX() < x0 || pos.getX() >= x0 + 16 || pos.getZ() < z0 || pos.getZ() >= z0 + 16) return;
                 boolean floor = pos.getY() < at.getY();
                 if (!floor && !level.getBlockState(pos).isAir()) return;
