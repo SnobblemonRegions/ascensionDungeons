@@ -9,7 +9,12 @@ wander / guard orders, its own fight AI, faint and recall). Here it is the **pla
 | The dive's enemies | The dive's own engine (tactics, spells, boss phases, affixes), with CobbleStrike's move animations | n/a |
 | Wild Pokémon | n/a (dives have none) | CobbleStrike does nothing |
 
-It is optional. Without it, or with a version other than the pinned one, dives fight with their own engine for both sides.
+It is optional. Without it installed, dives fight with their own engine for both sides.
+
+**Unguarded CobbleStrike is the danger:** a server with CobbleStrike but without the patches (another CobbleStrike version, or a jar
+built with `-PnoCobbleStrike`) runs CobbleStrike everywhere and dive enemies vanish instead of dying. The build therefore fails
+without the CobbleStrike jar unless `-PnoCobbleStrike` is given, and at run time the server logs an error at startup and warns
+operators on join (`CobbleStrikeDives.unguardedReason`).
 
 ## How it is gated
 

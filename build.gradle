@@ -15,6 +15,13 @@ repositories {
     }
 }
 ext.cobbleStrikeJar = file(project.findProperty('cobbleStrikeJar') ?: 'libs/cobblestrike-fabric-0.6.3.jar')
+// A jar built without the CobbleStrike patches lets CobbleStrike run unrestricted on any server that has it (dive enemies vanish
+// instead of dying), so a missing jar fails the build. -PnoCobbleStrike builds without the integration on purpose.
+ext.withCobbleStrike = !project.hasProperty('noCobbleStrike')
+if (withCobbleStrike && !cobbleStrikeJar.exists()) {
+    throw new GradleException("CobbleStrike jar not found at ${cobbleStrikeJar}. Put cobblestrike-fabric-0.6.3.jar and KopperLib in libs/ " +
+            "(see libs/README.md), or build with -PnoCobbleStrike for a jar without the dive integration (only for servers without CobbleStrike).")
+}
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'
     mappings loom.officialMojangMappings()
@@ -39,11 +46,11 @@ dependencies {
     // Soft dependency: CobbleStrike (closed source, all rights reserved, so never committed or bundled) as the players' real-time
     // combat inside dives. Put its jar and KopperLib's in libs/ (see libs/README.md) or pass -PcobbleStrikeJar=<path>; without
     // them the CobbleStrike mixins are left out of the build and dives fight with their own engine.
-    if (cobbleStrikeJar.exists()) {
+    if (withCobbleStrike) {
         modCompileOnly files(cobbleStrikeJar)
         fileTree('libs') { include 'KopperLib-*.jar' }.each { modCompileOnly files(it) }
     } else {
-        logger.warn("CobbleStrike jar not found at ${cobbleStrikeJar}; building without the dive integration. See libs/README.md.")
+        logger.warn('Building WITHOUT the CobbleStrike dive integration (-PnoCobbleStrike): never deploy this jar on a server that has CobbleStrike.')
     }
     modImplementation include('xyz.nucleoid:fantasy:0.6.4+1.21')
     // Soft dependency: the sealed capsule's own item ids are Polymer virtual items, registered only when Polymer is installed.
@@ -68,17 +75,17 @@ tasks.register('exportFirePilot', JavaExec) {
 }
 processResources {
     inputs.property 'version', project.version
-    inputs.property 'cobbleStrike', cobbleStrikeJar.exists()
+    inputs.property 'cobbleStrike', withCobbleStrike
     filesMatching('fabric.mod.json') { expand version: project.version }
     // The chest models, capsule art and themed chest screens ride in the jar, so Polymer's server pack (addModAssets) carries them
     // and players never depend on a separate pack winning the pack order. resourcepack/ stays the source.
     from('resourcepack') { include 'assets/**' }
     // Without the CobbleStrike jar its mixins are not compiled, so the mixin config lists none.
-    if (!cobbleStrikeJar.exists()) {
+    if (!withCobbleStrike) {
         filesMatching('ascensiondungeons.cobblestrike.mixins.json') { filter { line -> line.contains('"mixins"') ? '  "mixins": [],' : line } }
     }
 }
-if (!cobbleStrikeJar.exists()) sourceSets.main.java.exclude 'com/ascensiondungeons/compat/cobblestrike/**'
+if (!withCobbleStrike) sourceSets.main.java.exclude 'com/ascensiondungeons/compat/cobblestrike/**'
 
 // Minecraft declares ICU client-only, so Loom drops it from runServer; Cobblemon's Showdown service needs it.
 configurations { serverSimulatorRuntime }

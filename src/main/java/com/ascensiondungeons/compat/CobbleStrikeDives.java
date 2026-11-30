@@ -40,11 +40,28 @@ public final class CobbleStrikeDives {
         if (p == null) {
             p = FabricLoader.getInstance().getModContainer("cobblestrike")
                     .map(c -> c.getMetadata().getVersion().getFriendlyString().equals(PINNED)).orElse(false);
-            if (!p && FabricLoader.getInstance().isModLoaded("cobblestrike"))
-                AscensionDungeonsLog.LOG.warn("CobbleStrike is installed but not version {}: dives keep their own combat and CobbleStrike runs unrestricted", PINNED);
             present = p;
         }
         return p;
+    }
+
+    /** This jar was built with the CobbleStrike patches (a build with -PnoCobbleStrike leaves them out). */
+    public static boolean patchesBuiltIn() {
+        return CobbleStrikeDives.class.getClassLoader().getResource("com/ascensiondungeons/compat/cobblestrike/AiGate.class") != null;
+    }
+
+    /**
+     * Why CobbleStrike is installed but NOT held to dives, or null when it is held (or absent). Unheld, it drives every Pokémon
+     * everywhere, and dive enemies vanish instead of dying: an operator must hear about it.
+     */
+    public static String unguardedReason() {
+        if (!FabricLoader.getInstance().isModLoaded("cobblestrike")) return null;
+        if (!present()) {
+            String v = FabricLoader.getInstance().getModContainer("cobblestrike").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("?");
+            return "CobbleStrike " + v + " is installed, but the dive integration is written for " + PINNED + " only";
+        }
+        if (!patchesBuiltIn()) return "CobbleStrike " + PINNED + " is installed, but this Ascension Dungeons jar was built without its patches (-PnoCobbleStrike)";
+        return null;
     }
 
     /** Set once the run host exists: which levels are run levels. */
