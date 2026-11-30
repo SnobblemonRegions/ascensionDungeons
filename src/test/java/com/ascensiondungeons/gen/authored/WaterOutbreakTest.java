@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 /** The real dungeon data: every type dungeon is an Outbreak dive whose settings load and whose features land on sound ground. */
 class WaterOutbreakTest {
-    static final List<String> TYPES = List.of("normal", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock", "ghost",
+    static final List<String> TYPES = List.of("normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock", "ghost",
             "dragon", "dark", "steel", "fairy");
 
     @Test
