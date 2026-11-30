@@ -22,7 +22,8 @@
     "base": 2,
     "perStage": 1,
     "perExtraPlayer": 1,
-    "maxAlive": 14,
+    "maxAlive": 6,
+    "maxAlivePerExtraPlayer": 2,
     "spawns": [
       {
         "minStage": 0,

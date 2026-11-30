@@ -69,7 +69,7 @@ def build(tid, layout):
         'durationMinutes': 45,
         'clock': {'secondsPerStage': 360, 'maxStage': 5, 'spawnStep': 0.25, 'eliteStep': 0.06, 'eliteCap': 0.3, 'stagesPerTierStep': 2},
         'portal': {'windowSeconds': 30, 'growthPercent': 25, 'radius': 2.5, 'tollPercent': 35},
-        'waves': {'everySeconds': 45, 'base': 2, 'perStage': 1, 'perExtraPlayer': 1, 'maxAlive': 14, 'spawns': [
+        'waves': {'everySeconds': 45, 'base': 2, 'perStage': 1, 'perExtraPlayer': 1, 'maxAlive': 6, 'maxAlivePerExtraPlayer': 2, 'spawns': [
             {'minStage': 0, 'entity': e(0), 'pokemon': 'wild_low', 'style': 'hunter', 'name': name + ' Hunter'},
             {'minStage': 1, 'entity': e(0), 'pokemon': 'wild_low', 'style': 'pack', 'name': name + ' Pack'},
             {'minStage': 2, 'entity': e(1), 'pokemon': 'wild_mid', 'style': 'skirmisher', 'name': name + ' Caster', 'spell': spells[2][0]},
