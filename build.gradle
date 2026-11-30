@@ -14,6 +14,7 @@ repositories {
         filter { includeGroup 'maven.modrinth' }
     }
 }
+ext.cobbleStrikeJar = file(project.findProperty('cobbleStrikeJar') ?: 'libs/cobblestrike-fabric-0.6.3.jar')
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'
     mappings loom.officialMojangMappings()
@@ -34,6 +35,15 @@ dependencies {
         modCompileOnly files(cobbleRaidsJar)
     } else {
         logger.warn("CobbleRaids jar not found at ${cobbleRaidsJar}; com.cobbleraids.api.encounter.* will not compile. Pass -PcobbleRaidsJar=<path>.")
+    }
+    // Soft dependency: CobbleStrike (closed source, all rights reserved, so never committed or bundled) as the players' real-time
+    // combat inside dives. Put its jar and KopperLib's in libs/ (see libs/README.md) or pass -PcobbleStrikeJar=<path>; without
+    // them the CobbleStrike mixins are left out of the build and dives fight with their own engine.
+    if (cobbleStrikeJar.exists()) {
+        modCompileOnly files(cobbleStrikeJar)
+        fileTree('libs') { include 'KopperLib-*.jar' }.each { modCompileOnly files(it) }
+    } else {
+        logger.warn("CobbleStrike jar not found at ${cobbleStrikeJar}; building without the dive integration. See libs/README.md.")
     }
     modImplementation include('xyz.nucleoid:fantasy:0.6.4+1.21')
     // Soft dependency: the sealed capsule's own item ids are Polymer virtual items, registered only when Polymer is installed.
@@ -58,11 +68,17 @@ tasks.register('exportFirePilot', JavaExec) {
 }
 processResources {
     inputs.property 'version', project.version
+    inputs.property 'cobbleStrike', cobbleStrikeJar.exists()
     filesMatching('fabric.mod.json') { expand version: project.version }
     // The chest models, capsule art and themed chest screens ride in the jar, so Polymer's server pack (addModAssets) carries them
     // and players never depend on a separate pack winning the pack order. resourcepack/ stays the source.
     from('resourcepack') { include 'assets/**' }
+    // Without the CobbleStrike jar its mixins are not compiled, so the mixin config lists none.
+    if (!cobbleStrikeJar.exists()) {
+        filesMatching('ascensiondungeons.cobblestrike.mixins.json') { filter { line -> line.contains('"mixins"') ? '  "mixins": [],' : line } }
+    }
 }
+if (!cobbleStrikeJar.exists()) sourceSets.main.java.exclude 'com/ascensiondungeons/compat/cobblestrike/**'
 
 // Minecraft declares ICU client-only, so Loom drops it from runServer; Cobblemon's Showdown service needs it.
 configurations { serverSimulatorRuntime }

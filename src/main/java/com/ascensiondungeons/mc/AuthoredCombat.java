@@ -195,7 +195,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
                 double d = ally.distanceToSqr(h);
                 if (d < best) { best = d; target = h; }
             }
-            if (target != null) attack(ally, target, now, 2.0 + p.getLevel() * 0.15);
+            // With CobbleStrike, the players command their own Pokémon (move wheel, orders, its AI); the dive only drives enemies.
+            if (target != null && !com.ascensiondungeons.compat.CobbleStrikeDives.present()) attack(ally, target, now, 2.0 + p.getLevel() * 0.15);
         }
         for (Mob h : hostiles) {
             if (!h.isAlive() || h.level() != level) continue;
@@ -333,6 +334,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         if (accuracy > 1.0) accuracy /= 100.0;
         boolean hits = accuracy <= 0 || attacker.getRandom().nextDouble() < accuracy;
         if (physical) MoveFx.melee(level, type, from, to); else MoveFx.ranged(level, type, from, to);
+        // With CobbleStrike installed, the move also gets its animation and effects (no-op without it).
+        com.ascensiondungeons.compat.CobbleStrikeDives.moveFx(attacker, best.getName(), target);
         double eff = effectiveness(type, target);
         String note = !hits ? " It missed!" : eff >= 2 ? " It's super effective!" : eff <= 0.5 ? " It's not very effective..." : "";
         announce(level, attacker, p.getDisplayName(false).getString() + " used " + best.getDisplayName().getString() + "!" + note);

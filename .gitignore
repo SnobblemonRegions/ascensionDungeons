@@ -13,3 +13,6 @@ testserver/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Local-only jars for optional integrations (closed source / all rights reserved): see libs/README.md
+/libs/*.jar

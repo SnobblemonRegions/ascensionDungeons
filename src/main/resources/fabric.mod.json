@@ -18,6 +18,10 @@
     "cobbleraids": "*",
     "cobblemon": "*",
     "ascensionlib": "*",
-    "polymer-core": "*"
-  }
+    "polymer-core": "*",
+    "cobblestrike": "0.6.3"
+  },
+  "mixins": [
+    "ascensiondungeons.cobblestrike.mixins.json"
+  ]
 }
