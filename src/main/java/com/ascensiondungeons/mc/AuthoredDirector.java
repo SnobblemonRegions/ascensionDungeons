@@ -82,10 +82,10 @@ public final class AuthoredDirector implements ArenaDirector {
         });
     }
 
-    /** Lootr is filling a dive chest for a player: the dive may add a Pokémon capsule. */
+    /** Lootr is filling a dive chest for a player: the dive may add health potions and a Pokémon capsule. */
     public java.util.List<net.minecraft.world.item.ItemStack> extraLoot(UUID run, net.minecraft.server.level.ServerPlayer player, net.minecraft.core.BlockPos chest) {
         Session s = sessionFor(player.level());
-        return s == null || s.dive() == null ? java.util.List.of() : s.dive().findsFor(player, chest);
+        return s == null || s.dive() == null ? java.util.List.of() : s.dive().chestExtras(player, chest);
     }
 
     /** Operator/test aid: sends the player's first Pokemon out. */
