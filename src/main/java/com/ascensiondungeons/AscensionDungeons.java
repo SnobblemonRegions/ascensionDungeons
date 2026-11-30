@@ -108,6 +108,9 @@ public final class AscensionDungeons implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             FantasyRunHost host = new FantasyRunHost(server, cfg);
             runHost = host;
+            com.ascensiondungeons.compat.CobbleStrikeDives.runLevels(host::isRunLevel);
+            if (com.ascensiondungeons.compat.CobbleStrikeDives.present())
+                AscensionDungeonsLog.LOG.info("CobbleStrike {}: the players' real-time combat inside dives, off everywhere else", com.ascensiondungeons.compat.CobbleStrikeDives.PINNED);
             manager = new RunManager(host, cfg, () -> ThreadLocalRandom.current().nextLong());
             java.util.List<com.ascensiondungeons.mc.ArenaDirector> systems = new java.util.ArrayList<>();
             // The Cinderforge mechanics use only vanilla content, so they run whether or not Cobblemon is installed.
