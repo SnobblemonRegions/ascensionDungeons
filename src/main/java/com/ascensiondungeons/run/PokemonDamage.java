@@ -1,0 +1,29 @@
+package com.ascensiondungeons.run;
+
+/**
+ * The games' damage formula, as CobbleStrike uses it between Pokémon (its DamageModel.againstPokemon): the attacker's level and
+ * Attack against the defender's Defense, so a level 50 enemy barely scratches a level 100 Pokémon. With CobbleStrike installed the
+ * players' Pokémon hit enemies with this formula; dive enemies use it on the players' Pokémon too, so both sides are reckoned alike.
+ */
+public final class PokemonDamage {
+    private PokemonDamage() {}
+
+    /**
+     * One hit, before the dive's own multipliers (elite, affixes, enemyDamageMultiplier).
+     *
+     * @param level    the attacker's level
+     * @param power    the move's power (a plain hit's 40)
+     * @param attack   the attacker's Attack (physical) or Special Attack
+     * @param defense  the defender's Defense (physical) or Special Defense
+     * @param stab     the move matches one of the attacker's types
+     * @param eff      the type chart multiplier; 0 deals nothing
+     * @param roll     the games' random roll, 0.85 to 1
+     * @return the damage, at least 1 unless the type chart says 0
+     */
+    public static double hit(int level, double power, double attack, double defense, boolean stab, double eff, double roll) {
+        if (eff <= 0 || power <= 0) return 0;
+        double atk = Math.max(1, attack), def = Math.max(1, defense);
+        double base = (2.0 * Math.max(1, level) / 5.0 + 2.0) * power * atk / def / 50.0 + 2.0;
+        return Math.max(1.0, base * (stab ? 1.5 : 1.0) * eff * Math.max(0.85, Math.min(1.0, roll)));
+    }
+}

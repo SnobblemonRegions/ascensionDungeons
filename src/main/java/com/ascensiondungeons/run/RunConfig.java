@@ -94,6 +94,8 @@ public final class RunConfig {
      * Between moves it can still make its plain hit at the enemyMinActionTicks pace.
      */
     public int enemyMoveGapTicks = 100;
+    /** Logs every landed hit in a dive that involves a Pokémon (damage, health left), for balancing. Off by default: it is chatty. */
+    public boolean logCombatHits = false;
     /**
      * Scales how fast the dungeon's Pokémon move (0.2 to 2; 1 is Cobblemon's own speed). Below 1 a player can outpace a charge, kite a
      * ranged attacker or reach cover; Cobblemon's walk speeds were made for the overworld, not for a chase in a corridor.

@@ -105,7 +105,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     public void empower(Mob creature, double damageMultiplier) { empowered.put(creature.getUUID(), damageMultiplier); }
 
     public AuthoredCombat(int cooldownSeconds, double damageMultiplier, double moveBaseSeconds, double moveSecondsPerPower,
-                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale, int enemyMoveGapTicks) {
+                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale, int enemyMoveGapTicks, boolean logHits) {
         if (affixes != null) affixes.refreshCaps();
         this.enemyMoveSpeedScale = enemyMoveSpeedScale;
         this.enemyMoveGapTicks = Math.max(0, enemyMoveGapTicks);
@@ -115,6 +115,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         this.cooldownTicks = Math.max(0, cooldownSeconds) * 20;
         this.damageMultiplier = damageMultiplier;
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(this::allowDamage);
+        if (logHits) ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, taken, blocked) -> logHit(entity, source.getEntity(), taken));
         // Dungeons fight in real time: a turn-based Cobblemon battle (thrown ball, challenge) must not open inside a run level.
         CobblemonEvents.BATTLE_STARTED_PRE.subscribe(Priority.HIGHEST, event -> {
             for (ServerPlayer p : event.getBattle().getPlayers()) {
@@ -126,6 +127,27 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             }
             return kotlin.Unit.INSTANCE;
         });
+    }
+
+    /**
+     * One log line per landed hit in a dive that involves a Pokémon, whoever dealt it (this engine or CobbleStrike): who hit whom, at
+     * what levels, the damage taken and the health left, and for a Pokémon its real HP too. For balancing; on with logCombatHits.
+     */
+    private void logHit(LivingEntity victim, Entity attacker, float taken) {
+        if (!(victim.level() instanceof ServerLevel level) || !watched.contains(level)) return;
+        if (!(victim instanceof PokemonEntity) && !(attacker instanceof PokemonEntity)) return;
+        com.ascensiondungeons.AscensionDungeonsLog.LOG.info("[hit] {} -> {}: {} taken, health {}/{}{}", who(attacker), who(victim),
+                String.format("%.1f", taken), String.format("%.1f", victim.getHealth()), String.format("%.1f", victim.getMaxHealth()),
+                victim instanceof PokemonEntity pe ? " (HP " + pe.getPokemon().getCurrentHealth() + "/" + pe.getPokemon().getMaxHealth() + ")" : "");
+    }
+
+    private static String who(Entity e) {
+        if (e == null) return "(none)";
+        if (e instanceof PokemonEntity pe) {
+            Pokemon p = pe.getPokemon();
+            return (p.isPlayerOwned() ? "ally " : "enemy ") + e.getName().getString() + " Lv" + p.getLevel();
+        }
+        return e.getName().getString();
     }
 
     /** A lethal hit: Last Breath / Stubborn leave 1 HP once; otherwise a player's Pokemon faints instead of dying. */
@@ -418,7 +440,16 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             if (eff >= 2 && AffixFx.has(mine, "titans_heart")) flat = attacker.getMaxHealth() * 0.1;
         }
         boolean enemySide = !(attacker instanceof PokemonEntity ape) || !ape.getPokemon().isPlayerOwned();
-        float dealt = (float) (tuning.damage(base * factor * stab * eff * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0), enemySide) + flat);
+        // With CobbleStrike the players' Pokémon hit enemies with the games' formula; an enemy Pokémon's hit on theirs uses it too, so
+        // the defender's level and Defense count (a level 50 enemy barely scratches a level 100 Pokémon). Hits on players are unchanged.
+        double raw = base * factor * stab * eff;
+        if (enemySide && p != null && tp != null && tp.getPokemon().isPlayerOwned() && com.ascensiondungeons.compat.CobbleStrikeDives.present()) {
+            Pokemon d = tp.getPokemon();
+            double atk = s.physical() ? p.getAttack() : p.getSpecialAttack();
+            double def = s.physical() ? d.getDefence() : d.getSpecialDefence();
+            raw = com.ascensiondungeons.run.PokemonDamage.hit(p.getLevel(), s.power(), atk, def, stab > 1, eff, 0.85 + attacker.getRandom().nextDouble() * 0.15);
+        }
+        float dealt = (float) (tuning.damage(raw * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0), enemySide) + flat);
         Vec3 before = target.getDeltaMovement();
         boolean hurt = target.hurt(level.damageSources().mobAttack(attacker), dealt);
         // Enemy hits shove the player far less: keep only a fraction of the knockback the hit added (the rest was pure frustration in playtests).
