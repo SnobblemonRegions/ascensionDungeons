@@ -19,13 +19,18 @@ import com.google.gson.JsonObject;
  * @param tankFill      what fills the tank over its chest (removed when it drains)
  * @param tank          the tank's label ("Sealed tank")
  * @param valveBase     the block under each valve lever
+ * @param hatch         the wooden trapdoor the merchant hides behind (a block id; anything but a trapdoor falls back to spruce).
+ *                      Water's is warped; a dungeon with a theme of its own that names none gets spruce, not Water's teal.
  */
 public record AttractionTheme(String merchant, String shrine, String token, String tokens, String shrineBase, String shrineBlock,
-                              String tokenBlock, String tankBase, String tankWall, String tankFill, String tank, String valveBase) {
+                              String tokenBlock, String tankBase, String tankWall, String tankFill, String tank, String valveBase, String hatch) {
 
     public static final AttractionTheme WATER = new AttractionTheme("Tidewise Peddler", "Pearl Shrine", "pearl", "pearls",
             "minecraft:dark_prismarine", "minecraft:conduit", "minecraft:sea_pickle[pickles=1,waterlogged=false]",
-            "minecraft:prismarine_bricks", "minecraft:glass", "minecraft:water", "Sealed tank", "minecraft:waxed_cut_copper");
+            "minecraft:prismarine_bricks", "minecraft:glass", "minecraft:water", "Sealed tank", "minecraft:waxed_cut_copper", "minecraft:warped_trapdoor");
+
+    /** The hatch of a dungeon that names none. */
+    public static final String PLAIN_HATCH = "minecraft:spruce_trapdoor";
 
     /** The theme from an {@code attractions} object (its {@code theme} member); Water's for anything it leaves out. */
     public static AttractionTheme of(JsonObject attractions) {
@@ -34,7 +39,14 @@ public record AttractionTheme(String merchant, String shrine, String token, Stri
         AttractionTheme w = WATER;
         return new AttractionTheme(s(t, "merchant", w.merchant), s(t, "shrine", w.shrine), s(t, "token", w.token), s(t, "tokens", w.tokens),
                 s(t, "shrineBase", w.shrineBase), s(t, "shrineBlock", w.shrineBlock), s(t, "tokenBlock", w.tokenBlock), s(t, "tankBase", w.tankBase),
-                s(t, "tankWall", w.tankWall), s(t, "tankFill", w.tankFill), s(t, "tank", w.tank), s(t, "valveBase", w.valveBase));
+                s(t, "tankWall", w.tankWall), s(t, "tankFill", w.tankFill), s(t, "tank", w.tank), s(t, "valveBase", w.valveBase),
+                attractions != null && attractions.has("theme") ? hatchOf(s(t, "hatch", PLAIN_HATCH)) : w.hatch);
+    }
+
+    /** A trapdoor block id, or the plain hatch: a hand-opened hatch must be a wooden trapdoor (an iron one needs redstone). */
+    static String hatchOf(String id) {
+        String b = blockId(id);
+        return b.endsWith("_trapdoor") && !b.equals("minecraft:iron_trapdoor") ? b : PLAIN_HATCH;
     }
 
     /** "Pearls" from "pearls": for the start of a sentence. */

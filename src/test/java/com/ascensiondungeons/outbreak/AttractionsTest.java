@@ -104,5 +104,54 @@ class AttractionsTest {
         assertTrue(Attractions.interior(room, new int[] {2, 64, 5}, 2));
     }
 
+    /** The world round {@link #rooms}: each room's floor cells open three high from y 64, solid rock in a box round them, void beyond. */
+    private static Attractions.Walls rock(List<FeaturePlanner.Room> rooms) {
+        java.util.Set<String> open = new java.util.HashSet<>();
+        for (FeaturePlanner.Room r : rooms)
+            for (int[] c : r.cells()) for (int up = 0; up < 3; up++) open.add(c[0] + "," + (c[1] + up) + "," + c[2]);
+        return (x, y, z) -> x >= -10 && x <= 260 && z >= -10 && z <= 40 && y >= 60 && y <= 70 && !open.contains(x + "," + y + "," + z);
+    }
+
+    @Test
+    void theMerchantHidesInANookBehindAHatchCarvedIntoSolidWall() {
+        int hidden = 0;
+        for (long seed = 0; seed < 40; seed++) {
+            List<FeaturePlanner.Room> rooms = rooms(8);
+            Attractions.Walls walls = rock(rooms);
+            for (Attractions.Spot s : Attractions.plan(rooms, "R0", ALL, seed, List.of(), null, walls)) {
+                if (s.kind() != Attractions.Kind.MERCHANT) continue;
+                hidden++;
+                int f = s.order();
+                assertTrue(f >= 1 && f <= 4, "a hideaway has a facing");
+                assertTrue(Attractions.fits(s.cell(), f, walls));
+                assertFalse(walls.solid(s.cell()[0], s.cell()[1], s.cell()[2]), "the player stands in the open in front of it");
+                int[] h = Attractions.hatch(s.cell(), f), d = Attractions.into(f);
+                assertArrayEquals(new int[] {s.cell()[0] + d[0], s.cell()[1] + 1, s.cell()[2] + d[2]}, h, "the hatch is in the wall face, head high");
+                assertTrue(walls.solid(h[0], h[1], h[2]), "the hatch replaces wall");
+                for (int[] b : Attractions.nook(s.cell(), f)) assertTrue(walls.solid(b[0], b[1], b[2]), "the nook is carved from rock");
+                int[] m = Attractions.nookCentre(s.cell(), f);
+                assertTrue(Attractions.nook(s.cell(), f).stream().anyMatch(b -> java.util.Arrays.equals(b, m)), "the merchant stands in the nook");
+            }
+        }
+        assertEquals(40, hidden, "every dive with a merchant finds a wall to hide it in");
+    }
+
+    @Test
+    void withNoSolidWallAnywhereThereIsNoMerchantRatherThanOneStandingAround() {
+        for (Attractions.Spot s : Attractions.plan(rooms(8), "R0", ALL, 5, List.of(), null, (x, y, z) -> false))
+            assertNotEquals(Attractions.Kind.MERCHANT, s.kind());
+    }
+
+    @Test
+    void aHideawayDoesNotFitWhereItWouldBreakIntoAnotherSpace() {
+        List<FeaturePlanner.Room> rooms = rooms(1);
+        Attractions.Walls walls = rock(rooms);
+        int[] edge = {0, 64, 5};                                          // west edge of room 0: rock to the west
+        assertTrue(Attractions.fits(edge, 3, walls));
+        assertFalse(Attractions.fits(edge, 4, walls), "east is the room itself");
+        Attractions.Walls pocket = (x, y, z) -> walls.solid(x, y, z) && !(x == -4 && y == 66 && z == 5);   // an air pocket in its shell
+        assertFalse(Attractions.fits(edge, 3, pocket), "its shell must be whole");
+    }
+
     private static int d2(int[] a, int[] b) { int x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return x * x + y * y + z * z; }
 }

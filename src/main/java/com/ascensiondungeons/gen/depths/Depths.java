@@ -421,6 +421,30 @@ public final class Depths {
                 }
     }
 
+    /** How far above the floor {@link #fillLight} hangs its lights: over a tall Pokémon's head, under any doorway's lintel. */
+    public static final int FILL_HEIGHT = 3;
+
+    /**
+     * Extra invisible light everywhere, hand-built rooms included: every fourth block each way, {@link #FILL_HEIGHT} above the floor
+     * (the ordinary lights hang near the ceiling, eight blocks up, and the hand-built rooms bring only their own few lamps). Only
+     * into open air with open air under it down to the floor, so it never stands in a wall, in water or where anyone stands.
+     *
+     * @return how many lights it added
+     */
+    public int fillLight() {
+        int added = 0;
+        for (int x = 2; x < sizeX - 1; x += 4)
+            for (int z = 2; z < sizeZ - 1; z += 4)
+                for (int y = 1; y + FILL_HEIGHT < HEIGHT; y++) {
+                    byte below = role(x, y - 1, z);
+                    if (!open(x, y, z) || below == AIR || below == LIGHT || below == WATER) continue;   // y: a floor's first open block
+                    boolean clear = true;
+                    for (int k = 1; k < FILL_HEIGHT && clear; k++) clear = open(x, y + k, z);
+                    if (clear && role(x, y + FILL_HEIGHT, z) == AIR) { set(x, y + FILL_HEIGHT, z, LIGHT); added++; }
+                }
+        return added;
+    }
+
     private void light(int x0, int z0) {
         int c = params.cell();
         // Every fourth block each way, so even a four-wide walkway round a ring gets its share.

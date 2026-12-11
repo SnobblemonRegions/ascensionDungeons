@@ -95,6 +95,10 @@ final class DiveAttractions {
     private final int rerollCost;
 
     private BlockPos merchantAt;
+    /** Its hideaway's facing (1-4, see Attractions.into), 0 for an old plan where it stands on the floor; and the hatch. */
+    private int merchantFacing;
+    private BlockPos merchantHatch, merchantNook;
+    private final Set<UUID> heardMerchant = new HashSet<>();
     private WanderingTrader merchant;
     private final Set<UUID> metMerchant = new HashSet<>();
     private final List<Shrine> shrines = new ArrayList<>();
@@ -118,7 +122,15 @@ final class DiveAttractions {
         for (Attractions.Spot s : spots) {
             BlockPos pos = dive.host().world(s.cell());
             switch (s.kind()) {
-                case MERCHANT -> merchantAt = pos;
+                case MERCHANT -> {
+                    merchantAt = pos;
+                    merchantFacing = s.order() >= 1 && s.order() <= 4 ? s.order() : 0;
+                    if (merchantFacing > 0) {
+                        int[] c = s.cell(), h = Attractions.hatch(c, merchantFacing), n = Attractions.nookCentre(c, merchantFacing);
+                        merchantHatch = pos.offset(h[0] - c[0], h[1] - c[1], h[2] - c[2]);
+                        merchantNook = pos.offset(n[0] - c[0], n[1] - c[1], n[2] - c[2]);
+                    }
+                }
                 case SHRINE -> shrines.add(new Shrine(pos, s.cell(), s.room()));
                 case PEARL -> pearls.add(pos);
                 case VALVE_TANK -> {
@@ -148,7 +160,17 @@ final class DiveAttractions {
      */
     static void blocks(Attractions.Spot s, BlockPos at, com.ascensiondungeons.outbreak.AttractionTheme theme, BiConsumer<BlockPos, String> put) {
         switch (s.kind()) {
-            case MERCHANT -> { }                                   // stands on the room's own floor: no stray block under it
+            case MERCHANT -> {
+                // Its hideaway: a nook carved into the wall, lit by a lantern, shut by a hatch at head height. The hatch is placed
+                // "open" (standing upright, flush with the wall face); flipping it lays it flat at the top, an awning over the window.
+                int f = s.order();
+                if (f < 1 || f > 4) return;                        // an old plan with no hideaway: it stands on the floor
+                int[] c = s.cell();
+                java.util.function.Function<int[], BlockPos> pos = b -> at.offset(b[0] - c[0], b[1] - c[1], b[2] - c[2]);
+                for (int[] b : Attractions.nook(c, f)) put.accept(pos.apply(b), "minecraft:air");
+                put.accept(pos.apply(Attractions.lantern(c, f)), "minecraft:lantern[hanging=true]");
+                put.accept(pos.apply(Attractions.hatch(c, f)), theme.hatch() + "[facing=" + Attractions.facingName(f) + ",half=top,open=true]");
+            }
             case SHRINE -> { put.accept(at.below(), theme.shrineBase()); put.accept(at, theme.shrineBlock()); }
             case PEARL -> put.accept(at, theme.tokenBlock());
             case VALVE -> { put.accept(at.below(), theme.valveBase()); put.accept(at, "minecraft:lever[face=floor,facing=north,powered=false]"); }
@@ -224,27 +246,60 @@ final class DiveAttractions {
     }
 
     private void merchantTick(ServerLevel level, List<ServerPlayer> players) {
-        if ((merchant == null || merchant.isRemoved()) && near(players, merchantAt, 24) && level.isLoaded(merchantAt)) {
+        BlockPos stand = merchantNook != null ? merchantNook : merchantAt;
+        if ((merchant == null || merchant.isRemoved()) && near(players, merchantAt, 24) && level.isLoaded(stand)) {
             WanderingTrader t = EntityType.WANDERING_TRADER.create(level);
             if (t != null) {
-                t.moveTo(merchantAt.getX() + 0.5, merchantAt.getY(), merchantAt.getZ() + 0.5, level.getRandom().nextFloat() * 360f, 0f);
+                // In its nook it faces the hatch (back out the way the nook goes in); on an old plan's floor it faces anywhere.
+                float yaw = merchantFacing > 0
+                        ? net.minecraft.core.Direction.byName(Attractions.facingName(merchantFacing)).getOpposite().toYRot()
+                        : level.getRandom().nextFloat() * 360f;
+                t.moveTo(stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5, yaw, 0f);
+                t.setYHeadRot(yaw);
+                t.setYBodyRot(yaw);
                 t.setNoAi(true);
                 t.setInvulnerable(true);
                 t.setPersistenceRequired();
                 t.setDespawnDelay(0);
                 t.setCustomName(Component.literal(theme.merchant()).withStyle(ChatFormatting.AQUA));
-                t.setCustomNameVisible(true);
+                t.setCustomNameVisible(merchantFacing == 0);       // behind a shut hatch its name would give it away
                 t.addTag(MERCHANT_TAG);
                 level.addFreshEntity(t);
                 merchant = t;
             }
         }
-        for (ServerPlayer p : players) {
-            if (p.blockPosition().distSqr(merchantAt) > 6 * 6 || !metMerchant.add(p.getUUID())) continue;
-            p.sendSystemMessage(Component.literal("You found the " + theme.merchant() + ", hiding down here. It trades for " + essenceName
-                    + ": right-click it.").withStyle(ChatFormatting.AQUA));
-            dive.sound(merchantAt, SoundEvents.WANDERING_TRADER_YES, 0.8f, 1f);
+        if (merchantFacing == 0) {
+            for (ServerPlayer p : players) {
+                if (p.blockPosition().distSqr(merchantAt) > 6 * 6 || !metMerchant.add(p.getUUID())) continue;
+                p.sendSystemMessage(Component.literal("You found the " + theme.merchant() + ", hiding down here. It trades for " + essenceName
+                        + ": right-click it.").withStyle(ChatFormatting.AQUA));
+                dive.sound(merchantAt, SoundEvents.WANDERING_TRADER_YES, 0.8f, 1f);
+            }
+            return;
         }
+        boolean open = hatchOpen(level);
+        if (merchant != null && !merchant.isRemoved()) merchant.setCustomNameVisible(open);
+        for (ServerPlayer p : players) {
+            double d2 = p.blockPosition().distSqr(merchantHatch);
+            if (!open && d2 <= 5 * 5 && heardMerchant.add(p.getUUID())) {
+                // A hint, once: someone is behind that hatch.
+                p.displayClientMessage(Component.literal("Something shuffles behind a hatch in the wall...").withStyle(ChatFormatting.GRAY), true);
+                dive.sound(merchantHatch, SoundEvents.WANDERING_TRADER_AMBIENT, 0.5f, 0.8f);
+            }
+            if (open && d2 <= 6 * 6 && metMerchant.add(p.getUUID())) {
+                p.sendSystemMessage(Component.literal("The " + theme.merchant() + " peers out: it has been hiding here from the outbreak. It trades for "
+                        + essenceName + ": right-click it.").withStyle(ChatFormatting.AQUA));
+                dive.sound(merchantHatch, SoundEvents.WANDERING_TRADER_YES, 0.8f, 1f);
+            }
+        }
+    }
+
+    /** The hatch is up: flipped from its shut, upright state (open=true) to lying flat as an awning (open=false), or gone. */
+    private boolean hatchOpen(ServerLevel level) {
+        if (merchantHatch == null || !level.isLoaded(merchantHatch)) return false;
+        BlockState s = level.getBlockState(merchantHatch);
+        return !(s.getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock)
+                || !s.getValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN);
     }
 
     // ---- clicks -------------------------------------------------------------------------------------------------------

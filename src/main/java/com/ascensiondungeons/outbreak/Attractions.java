@@ -10,7 +10,9 @@ import java.util.Random;
  * placements it keeps clear of.
  *
  * <ul>
- *   <li>MERCHANT: a hidden trader, only in some dives (a chance per dive), tucked in one of the smallest deep rooms.</li>
+ *   <li>MERCHANT: a hidden trader, only in some dives (a chance per dive), hiding from the outbreak in a nook behind a hatch in a
+ *       wall, preferably of one of the smallest deep rooms. Its spot is where a player stands to open the hatch; its {@code order}
+ *       is which way the nook goes into the wall (see {@link #into}).</li>
  *   <li>SHRINE: a clam altar; set three pearls in it and choose a safe vault or a guardian to fight.</li>
  *   <li>PEARL: the pearls the shrine wants, one per room, spread across the deep rooms.</li>
  *   <li>VALVE_TANK and VALVE: a sealed tank holding a chest, and the valves that drain it when turned in the right order. The valves
@@ -45,6 +47,67 @@ public final class Attractions {
      *              round it; without it (null) only listed cells count, and a sparse room has no spot for a tank.
      */
     public static List<Spot> plan(List<FeaturePlanner.Room> rooms, String entryRoom, Counts counts, long seed, List<int[]> taken, Floor floor) {
+        return plan(rooms, entryRoom, counts, seed, taken, floor, null);
+    }
+
+    /** Solid wall at a block, safe to carve into: not open, not water, not outside the dungeon. */
+    @FunctionalInterface
+    public interface Walls { boolean solid(int x, int y, int z); }
+
+    /** Which way a hideaway goes into the wall, by a merchant spot's {@code order}: 1 north, 2 south, 3 west, 4 east (0: none). */
+    private static final int[][] INTO = {{0, 0, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+    private static final String[] FACING = {"", "north", "south", "west", "east"};
+
+    /** The block-state name of a hideaway's facing ("north"), for its hatch; empty for 0. */
+    public static String facingName(int facing) { return facing >= 1 && facing <= 4 ? FACING[facing] : ""; }
+
+    /** The direction into the wall, {x, 0, z}. */
+    public static int[] into(int facing) { return INTO[facing >= 1 && facing <= 4 ? facing : 0].clone(); }
+
+    /** A block of a hideaway: {@code depth} blocks into the wall from {@code stand}, {@code side} across, {@code up} above its floor. */
+    public static int[] at(int[] stand, int facing, int depth, int side, int up) {
+        int[] d = into(facing);
+        int sx = -d[2], sz = d[0];                                  // across the wall
+        return new int[] {stand[0] + d[0] * depth + sx * side, stand[1] + up, stand[2] + d[2] * depth + sz * side};
+    }
+
+    /** The hatch: in the wall face, one block above the floor, at a trader's head height. */
+    public static int[] hatch(int[] stand, int facing) { return at(stand, facing, 1, 0, 1); }
+
+    /** Where the merchant stands: just behind the hatch. */
+    public static int[] nookCentre(int[] stand, int facing) { return at(stand, facing, 2, 0, 0); }
+
+    /** The hanging lantern at the back of the nook. */
+    public static int[] lantern(int[] stand, int facing) { return at(stand, facing, 3, 0, 2); }
+
+    /** The air of the nook: two deep behind the wall face, three wide, three high. */
+    public static List<int[]> nook(int[] stand, int facing) {
+        List<int[]> out = new ArrayList<>();
+        for (int depth = 2; depth <= 3; depth++)
+            for (int side = -1; side <= 1; side++)
+                for (int up = 0; up <= 2; up++) out.add(at(stand, facing, depth, side, up));
+        return out;
+    }
+
+    /**
+     * A hideaway fits behind {@code stand} going {@code facing}: the nook and a one-block shell round it (the wall face in front,
+     * floor, roof, sides, back) are all solid wall, so carving it never opens into another room, a passage or water.
+     */
+    public static boolean fits(int[] stand, int facing, Walls walls) {
+        for (int depth = 1; depth <= 4; depth++)
+            for (int side = -2; side <= 2; side++)
+                for (int up = -1; up <= 3; up++) {
+                    int[] b = at(stand, facing, depth, side, up);
+                    if (!walls.solid(b[0], b[1], b[2])) return false;
+                }
+        return true;
+    }
+
+    /**
+     * As {@link #plan(List, String, Counts, long, List, Floor)}; with {@code walls}, the merchant hides in a nook behind a hatch in a
+     * wall (its spot's {@code order} is the facing), and a dive with no wall to hide in has no merchant. Without, it stands in a room.
+     */
+    public static List<Spot> plan(List<FeaturePlanner.Room> rooms, String entryRoom, Counts counts, long seed, List<int[]> taken, Floor floor, Walls walls) {
         // java.util.Random's first outputs barely differ for neighbouring seeds, so scramble the seed first (SplitMix64): otherwise a
         // "half the dives" chance comes out the same for every dive.
         long z = seed ^ 0x4154545241435453L;
@@ -62,8 +125,21 @@ public final class Attractions {
             List<FeaturePlanner.Room> small = new ArrayList<>(deep);
             small.sort(Comparator.comparingInt(r -> r.cells().size()));
             List<FeaturePlanner.Room> pick = small.subList(0, Math.max(1, (small.size() + 2) / 3));
-            Spot s = first(pick.get(rng.nextInt(pick.size())), Kind.MERCHANT, used, rng, 0, 0);
-            if (s == null) s = anywhere(deep, Kind.MERCHANT, used, rng);
+            Spot s;
+            if (walls != null) {
+                // Hiding from the outbreak behind a hatch in a wall: a small room's wall first, then any deep room's.
+                List<FeaturePlanner.Room> order = new ArrayList<>(pick);
+                java.util.Collections.shuffle(order, rng);
+                List<FeaturePlanner.Room> rest = new ArrayList<>(deep);
+                rest.removeAll(pick);
+                java.util.Collections.shuffle(rest, rng);
+                order.addAll(rest);
+                s = null;
+                for (FeaturePlanner.Room r : order) if ((s = hideaway(r, used, rng, walls, floor)) != null) break;
+            } else {
+                s = first(pick.get(rng.nextInt(pick.size())), Kind.MERCHANT, used, rng, 0, 0);
+                if (s == null) s = anywhere(deep, Kind.MERCHANT, used, rng);
+            }
             if (s != null) out.add(s);
         }
         for (int i = 0; i < counts.shrines(); i++) {
@@ -133,6 +209,37 @@ public final class Attractions {
                 if (!floor.open(room, new int[] {c[0] + dx, c[1], c[2] + dz})) return false;
         return true;
     }
+
+    /**
+     * A merchant spot in this room: a standing cell against a wall with room for a hideaway behind it; null when there is none. A
+     * room's listed cells keep to its open middle, so from each one it walks across open floor (the {@code floor} test, or the
+     * listed cells without one) to the wall in each direction, and tries the last cell before it.
+     */
+    private static Spot hideaway(FeaturePlanner.Room r, List<int[]> used, Random rng, Walls walls, Floor floor) {
+        java.util.Set<Long> listed = new java.util.HashSet<>();
+        for (int[] c : r.cells()) listed.add(key(c));
+        Floor open = floor != null ? floor : (room, c) -> listed.contains(key(c));
+        List<int[]> cells = new ArrayList<>(r.cells());
+        java.util.Collections.shuffle(cells, rng);
+        List<Integer> dirs = new ArrayList<>(List.of(1, 2, 3, 4));
+        for (int[] c : cells) {
+            java.util.Collections.shuffle(dirs, rng);
+            for (int facing : dirs) {
+                int[] d = into(facing), s = c;
+                for (int k = 0; k < 24; k++) {
+                    int[] next = {s[0] + d[0], s[1], s[2] + d[2]};
+                    if (!open.open(r.id(), next)) break;
+                    s = next;
+                }
+                if (crowded(used, s, SPACING) || !fits(s, facing, walls)) continue;
+                used.add(s);
+                return new Spot(Kind.MERCHANT, r.id(), s, 0, facing);
+            }
+        }
+        return null;
+    }
+
+    private static long key(int[] c) { return ((long) (c[0] + 4096) << 40) | ((long) (c[1] + 4096) << 20) | (c[2] + 4096); }
 
     private static Spot anywhere(List<FeaturePlanner.Room> rooms, Kind kind, List<int[]> used, Random rng) {
         int start = rng.nextInt(rooms.size());

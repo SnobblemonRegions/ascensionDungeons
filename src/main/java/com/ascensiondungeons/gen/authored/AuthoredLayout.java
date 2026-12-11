@@ -222,6 +222,8 @@ public final class AuthoredLayout {
         if (d == null) {
             // A maze joined by a tunnel has a doorway in its near wall; a detached one is sealed.
             d = com.ascensiondungeons.gen.depths.Depths.generate(seed, depthsParams(), link().physical() ? link().halfWidth() : -1, depthsRooms);
+            // "fillLight": true under depths: extra light low over every floor (a dark set of blocks, or dim hand-built rooms).
+            if (Jx.b(Jx.o(outbreak, "depths"), "fillLight", false)) d.fillLight();
             depthsCache.put(seed, d);
             if (depthsCache.size() > 6) {                       // a handful of live runs at most
                 Long oldest = depthsCache.keySet().iterator().next();
@@ -363,6 +365,21 @@ public final class AuthoredLayout {
         if (d == null || at == null) return false;
         int[] l = at.toLocal(x, y, z);
         return d.open(l[0], l[1], l[2]);
+    }
+
+    /**
+     * Solid rock of the Depths at a schematic position, safe to carve: inside the maze's bounds, not open, not water, not a lamp, and
+     * not the tunnel, the stairway or the authored dungeon.
+     */
+    private boolean depthsRock(com.ascensiondungeons.gen.depths.Depths d, int x, int y, int z) {
+        com.ascensiondungeons.gen.depths.DepthsLink at = link();
+        if (d == null || at == null || at.override(x, y, z) != null) return false;
+        if (x >= 0 && y >= 0 && z >= 0 && x < schem.width() && y < schem.height() && z < schem.length()) return false;
+        int[] l = at.toLocal(x, y, z);
+        if (l[0] < 0 || l[1] < 0 || l[2] < 0 || l[0] >= d.sizeX() || l[1] >= com.ascensiondungeons.gen.depths.Depths.HEIGHT || l[2] >= d.sizeZ()) return false;
+        byte r = d.role(l[0], l[1], l[2]);
+        return r != com.ascensiondungeons.gen.depths.Depths.AIR && r != com.ascensiondungeons.gen.depths.Depths.LIGHT
+                && r != com.ascensiondungeons.gen.depths.Depths.WATER && r != com.ascensiondungeons.gen.depths.Depths.LAMP;
     }
 
     /** Whether a creature can occupy this cell in this run: open air in the dungeon, the tunnel, the stairway or the Depths. */
@@ -556,8 +573,10 @@ public final class AuthoredLayout {
                 return here != null && here.id.equals(roomId) && airAt(depths, c[0], c[1], c[2]) && airAt(depths, c[0], c[1] + 1, c[2])
                         && !airAt(depths, c[0], c[1] - 1, c[2]) && !reserved(c, boxes, points);
             };
+            // The merchant's hideaway is carved into the Depths' own rock only: never the authored rooms, the tunnel or the stairway.
+            com.ascensiondungeons.outbreak.Attractions.Walls walls = (x, y, z) -> depthsRock(depths, x, y, z);
             attractionCache.put(seed, java.util.List.copyOf(com.ascensiondungeons.outbreak.Attractions.plan(deepOnly.isEmpty() ? rooms : deepOnly,
-                    home == null ? "" : home.id, attractionCounts, seed, allTaken, floor)));
+                    home == null ? "" : home.id, attractionCounts, seed, allTaken, floor, walls)));
             cached = java.util.List.copyOf(plan);
             featureCache.put(seed, cached);
             return cached;

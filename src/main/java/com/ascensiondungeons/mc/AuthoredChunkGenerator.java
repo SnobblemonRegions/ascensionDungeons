@@ -279,10 +279,12 @@ public final class AuthoredChunkGenerator extends ChunkGenerator {
     private void attractions(WorldGenLevel level, int x0, int z0, java.util.Optional<net.minecraft.world.level.block.Block> lootr) {
         for (var spot : OutbreakDive.lootrInstalled() ? layout.attractions(seed) : java.util.List.<com.ascensiondungeons.outbreak.Attractions.Spot>of()) {
             BlockPos at = toWorld(spot.cell());
+            // The merchant's hideaway is carved into solid wall (the planner proved its shell whole); everything else goes into air.
+            boolean carve = spot.kind() == com.ascensiondungeons.outbreak.Attractions.Kind.MERCHANT;
             DiveAttractions.blocks(spot, at, attractionTheme(), (pos, name) -> {
                 if (pos.getX() < x0 || pos.getX() >= x0 + 16 || pos.getZ() < z0 || pos.getZ() >= z0 + 16) return;
                 boolean floor = pos.getY() < at.getY();
-                if (!floor && !level.getBlockState(pos).isAir()) return;
+                if (!floor && !carve && !level.getBlockState(pos).isAir()) return;
                 level.setBlock(pos, state(name), 2);
             });
             if (spot.kind() == com.ascensiondungeons.outbreak.Attractions.Kind.VALVE_TANK
