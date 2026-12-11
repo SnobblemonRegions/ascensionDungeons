@@ -89,6 +89,12 @@ public final class RunConfig {
      */
     public int enemyMinActionTicks = 50;
     /**
+     * The fewest ticks between two moves of a dungeon Pokémon, shared across all its moves (0 to 1200; 0 = off). Each move also has
+     * its own cooldown, but an enemy with four moves nearly always has one ready, so without this it used a move at every action.
+     * Between moves it can still make its plain hit at the enemyMinActionTicks pace.
+     */
+    public int enemyMoveGapTicks = 100;
+    /**
      * Scales how fast the dungeon's Pokémon move (0.2 to 2; 1 is Cobblemon's own speed). Below 1 a player can outpace a charge, kite a
      * ranged attacker or reach cover; Cobblemon's walk speeds were made for the overworld, not for a chase in a corridor.
      */
@@ -126,6 +132,8 @@ public final class RunConfig {
         combatTuning();                                          // throws on any out-of-range per-side setting
         if (!Double.isFinite(enemyMoveSpeedScale) || enemyMoveSpeedScale < 0.2 || enemyMoveSpeedScale > 2)
             throw new IllegalArgumentException("enemyMoveSpeedScale must be 0.2-2, was " + enemyMoveSpeedScale);
+        if (enemyMoveGapTicks < 0 || enemyMoveGapTicks > 1200)
+            throw new IllegalArgumentException("enemyMoveGapTicks must be 0-1200, was " + enemyMoveGapTicks);
         if (spawns == null) spawns = defaultSpawns();
         if (raidBosses == null) raidBosses = defaultRaidBosses();
     }

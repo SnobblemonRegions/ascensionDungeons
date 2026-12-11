@@ -44,6 +44,9 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     private final com.ascensiondungeons.run.CombatTuning tuning;
     /** How fast the dungeon's Pokémon move, as a share of Cobblemon's own speed. */
     private final double enemyMoveSpeedScale;
+    /** Ticks a dungeon Pokémon waits after any move before its next move (its plain hit keeps the action gap). 0 = no shared wait. */
+    private final int enemyMoveGapTicks;
+    private final Map<UUID, Long> nextEnemyMove = new HashMap<>();
     /** Share of an enemy hit's knockback that a player keeps (0.25 = a quarter). */
     private static final double ENEMY_KNOCKBACK_KEPT = 0.25;
     private static final net.minecraft.resources.ResourceLocation ENEMY_PACE = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ascensiondungeons", "enemy_pace");
@@ -102,9 +105,10 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     public void empower(Mob creature, double damageMultiplier) { empowered.put(creature.getUUID(), damageMultiplier); }
 
     public AuthoredCombat(int cooldownSeconds, double damageMultiplier, double moveBaseSeconds, double moveSecondsPerPower,
-                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale) {
+                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale, int enemyMoveGapTicks) {
         if (affixes != null) affixes.refreshCaps();
         this.enemyMoveSpeedScale = enemyMoveSpeedScale;
+        this.enemyMoveGapTicks = Math.max(0, enemyMoveGapTicks);
         this.tuning = tuning == null ? com.ascensiondungeons.run.CombatTuning.defaults() : tuning;
         this.moveBaseSeconds = moveBaseSeconds;
         this.moveSecondsPerPower = moveSecondsPerPower;
@@ -293,6 +297,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     /** Picks and fires the best ready move that fits the range, or a recovery move when hurt; false when none is usable. */
     private boolean useMove(PokemonEntity attacker, LivingEntity target, long now, double damage) {
         if (now < nextHit.getOrDefault(attacker.getUUID(), 0L)) return false;
+        boolean enemy = enemy(attacker);
+        if (enemy && now < nextEnemyMove.getOrDefault(attacker.getUUID(), 0L)) return false;   // between moves: plain hits only
         boolean near = attacker.getBoundingBox().inflate(1.2).intersects(target.getBoundingBox());
         boolean clear = attacker.distanceToSqr(target) <= RANGED * RANGED && attacker.hasLineOfSight(target);
         Pokemon p = attacker.getPokemon();
@@ -315,7 +321,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         if (recovery != null) {
             halt(attacker);
             nextHit.put(attacker.getUUID(), now + gap(attacker));
-            ready.put(recovery.getName(), now + (long) tuning.cooldown(240, enemy(attacker)));
+            if (enemy) nextEnemyMove.put(attacker.getUUID(), now + enemyMoveGapTicks);
+            ready.put(recovery.getName(), now + (long) tuning.cooldown(240, enemy));
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER, attacker.getX(), attacker.getY() + attacker.getBbHeight() * 0.6, attacker.getZ(), 14, 0.4, 0.4, 0.4, 0.05);
             level.playSound(null, attacker.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 1f, 1.2f);
             announce(level, attacker, p.getDisplayName(false).getString() + " used " + recovery.getDisplayName().getString() + "!");
@@ -329,7 +336,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         Vec3 from = attacker.position().add(0, attacker.getBbHeight() * 0.6, 0);
         Vec3 to = target.position().add(0, target.getBbHeight() * 0.5, 0);
         nextHit.put(attacker.getUUID(), now + gap(attacker));
-        ready.put(best.getName(), now + (long) tuning.cooldown((moveBaseSeconds + best.getPower() * moveSecondsPerPower) * 20, enemy(attacker)));
+        if (enemy) nextEnemyMove.put(attacker.getUUID(), now + enemyMoveGapTicks);
+        ready.put(best.getName(), now + (long) tuning.cooldown((moveBaseSeconds + best.getPower() * moveSecondsPerPower) * 20, enemy));
         double accuracy = best.getAccuracy();
         if (accuracy > 1.0) accuracy /= 100.0;
         boolean hits = accuracy <= 0 || attacker.getRandom().nextDouble() < accuracy;
@@ -572,6 +580,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         touched.clear();
         downedUntil.clear();
         nextHit.clear();
+        nextEnemyMove.clear();
         moveReady.clear();
         firstMoveDone.clear();
         firstHitTaken.clear();

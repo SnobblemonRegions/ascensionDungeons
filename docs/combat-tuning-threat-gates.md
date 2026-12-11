@@ -9,7 +9,10 @@ The server captures an immutable tuning snapshot when it constructs the real-tim
 | enemyCooldownScale | 1.0 | 0.25 through 4 |
 | partnerCooldownScale | 1.0 | 0.25 through 4 |
 | enemySwiftCapPercent | 25 | 0 through 200 |
-| enemyMinActionTicks | 16 | 8 through 200 |
+| enemyMinActionTicks | 50 | 8 through 200 |
+| enemyMoveGapTicks | 100 | 0 through 1200 (0 = off) |
+
+enemyMoveGapTicks is one wait shared by all of an enemy's moves: after any move (recovery moves included) it uses no other move for that long, and only its plain hit comes at the enemyMinActionTicks pace. The per-move cooldowns alone could not slow an enemy down, since with four moves one was nearly always ready.
 
 Per-side damage composes once with the existing global combatDamageMultiplier before native damage execution. Per-side cooldown scales apply to move and recovery-move reuse timers. Global action spacing still applies. Finite nonnegative shared damage/base cooldown values are required. Very long cooldowns saturate before they can wrap the action clock.
 
