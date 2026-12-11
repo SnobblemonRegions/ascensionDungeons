@@ -222,7 +222,13 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
                 if (d < best) { best = d; target = h; }
             }
             // With CobbleStrike, the players command their own Pokémon (move wheel, orders, its AI); the dive only drives enemies.
-            if (target != null && !com.ascensiondungeons.compat.CobbleStrikeDives.present()) attack(ally, target, now, 2.0 + p.getLevel() * 0.15);
+            if (target == null) continue;
+            if (!com.ascensiondungeons.compat.CobbleStrikeDives.present()) { attack(ally, target, now, 2.0 + p.getLevel() * 0.15); continue; }
+            // CobbleStrike fights (and picks the moves) only for a Pokémon with a target, which it gets from orders or from someone
+            // hitting its trainer; dive enemies go for the Pokémon instead, so it stood there. Give an idle one the nearest enemy:
+            // a target it already has (an order, a fight it is in) is never replaced.
+            LivingEntity current = ally.getTarget();
+            if (current == null || !current.isAlive() || current.level() != level) ally.setTarget(target);
         }
         for (Mob h : hostiles) {
             if (!h.isAlive() || h.level() != level) continue;
@@ -447,7 +453,9 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             Pokemon d = tp.getPokemon();
             double atk = s.physical() ? p.getAttack() : p.getSpecialAttack();
             double def = s.physical() ? d.getDefence() : d.getSpecialDefence();
-            raw = com.ascensiondungeons.run.PokemonDamage.hit(p.getLevel(), s.power(), atk, def, stab > 1, eff, 0.85 + attacker.getRandom().nextDouble() * 0.15);
+            // Times CobbleStrike's own scale, as it does for the players' hits (0.5 by default): a bar is not the Pokémon's real HP.
+            raw = com.ascensiondungeons.run.PokemonDamage.hit(p.getLevel(), s.power(), atk, def, stab > 1, eff, 0.85 + attacker.getRandom().nextDouble() * 0.15)
+                    * com.ascensiondungeons.compat.CobbleStrikeDives.pokemonVsPokemonScale();
         }
         float dealt = (float) (tuning.damage(raw * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0), enemySide) + flat);
         Vec3 before = target.getDeltaMovement();
