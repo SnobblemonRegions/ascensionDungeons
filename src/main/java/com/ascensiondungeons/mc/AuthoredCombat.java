@@ -47,6 +47,9 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     /** Ticks a dungeon Pokémon waits after any move before its next move (its plain hit keeps the action gap). 0 = no shared wait. */
     private final int enemyMoveGapTicks;
     private final Map<UUID, Long> nextEnemyMove = new HashMap<>();
+    /** logCombatHits: every landed hit, killing blow and auto-target is logged. */
+    private final boolean logHits;
+    private final Map<UUID, UUID> loggedTarget = new HashMap<>();
     /** Share of an enemy hit's knockback that a player keeps (0.25 = a quarter). */
     private static final double ENEMY_KNOCKBACK_KEPT = 0.25;
     private static final net.minecraft.resources.ResourceLocation ENEMY_PACE = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ascensiondungeons", "enemy_pace");
@@ -115,7 +118,16 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         this.cooldownTicks = Math.max(0, cooldownSeconds) * 20;
         this.damageMultiplier = damageMultiplier;
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(this::allowDamage);
-        if (logHits) ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, taken, blocked) -> logHit(entity, source.getEntity(), taken));
+        this.logHits = logHits;
+        if (logHits) {
+            ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, taken, blocked) -> logHit(entity, source.getEntity(), taken));
+            // AFTER_DAMAGE skips a hit that kills, so killing blows are logged from the death.
+            ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+                if (!(entity.level() instanceof ServerLevel level) || !watched.contains(level)) return;
+                if (!(entity instanceof PokemonEntity) && !(source.getEntity() instanceof PokemonEntity)) return;
+                com.ascensiondungeons.AscensionDungeonsLog.LOG.info("[hit] {} -> {}: killing blow", who(source.getEntity()), who(entity));
+            });
+        }
         // Dungeons fight in real time: a turn-based Cobblemon battle (thrown ball, challenge) must not open inside a run level.
         CobblemonEvents.BATTLE_STARTED_PRE.subscribe(Priority.HIGHEST, event -> {
             for (ServerPlayer p : event.getBattle().getPlayers()) {
@@ -228,7 +240,11 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             // hitting its trainer; dive enemies go for the Pokémon instead, so it stood there. Give an idle one the nearest enemy:
             // a target it already has (an order, a fight it is in) is never replaced.
             LivingEntity current = ally.getTarget();
-            if (current == null || !current.isAlive() || current.level() != level) ally.setTarget(target);
+            if (current == null || !current.isAlive() || current.level() != level) {
+                ally.setTarget(target);
+                if (logHits && !target.getUUID().equals(loggedTarget.put(ally.getUUID(), target.getUUID()))) com.ascensiondungeons.AscensionDungeonsLog.LOG.info("[hit] {} targets {} ({} blocks)", who(ally), who(target),
+                        String.format("%.1f", Math.sqrt(best)));
+            }
         }
         for (Mob h : hostiles) {
             if (!h.isAlive() || h.level() != level) continue;
@@ -274,6 +290,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     /** First time a Pokemon is seen in a fight: Bracing Entry (a short resistance) and Swift Strike (faster movement). */
     private void prepare(PokemonEntity e, ServerLevel level) {
         pace(e);
+        steady(e);
         if (affixes == null || !seen.add(e.getUUID())) return;
         java.util.List<AffixFx.Eff> eff = affixes.of(e.getPokemon(), level);
         int bracing = AffixFx.percentOf(eff, "bracing_entry");
@@ -312,6 +329,19 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         if (speed == null || speed.hasModifier(ENEMY_PACE)) return;
         speed.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(ENEMY_PACE, enemyMoveSpeedScale - 1.0,
                 net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
+    private static final net.minecraft.resources.ResourceLocation STEADY = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ascensiondungeons", "dive_steady");
+
+    /**
+     * No knockback for any Pokémon in a dive (players' and enemies'): a Wooper's hit shoved a level 100 Arceus about. Full knockback
+     * resistance cancels the push of every hit; transient, so it never leaves the dive on a saved Pokémon.
+     */
+    private static void steady(PokemonEntity e) {
+        var resist = e.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE);
+        if (resist == null || resist.hasModifier(STEADY)) return;
+        resist.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(STEADY, 1.0,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
     }
 
     /** True for a dungeon creature: a wild Pokémon or any mob that is not a player's Pokémon. */
