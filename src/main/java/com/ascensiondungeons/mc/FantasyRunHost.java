@@ -147,6 +147,8 @@ public final class FantasyRunHost implements RunHost {
 
     private void openAuthored(Run run) {
         var layout = com.ascensiondungeons.gen.authored.AuthoredLayout.get(run.dungeonType());
+        // Before the generator plans anything: the dive's chests are planned from its Threat (the same default the dive uses).
+        layout.threat(run.seed(), run.threat() >= 0 ? run.threat() : cfg.diveThreat);
         var biome = server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BIOME)
                 .getOrThrow(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BIOME,
                         net.minecraft.resources.ResourceLocation.parse(layout.data().biome)));

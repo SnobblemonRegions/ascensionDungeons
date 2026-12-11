@@ -428,6 +428,20 @@ public final class AuthoredLayout {
     }
 
     private final Map<Long, java.util.List<com.ascensiondungeons.outbreak.FeaturePlanner.Placement>> featureCache = new HashMap<>();
+
+    /** Each live dive's Threat, by run seed: set before its level is generated, since chest rarities are planned from it. */
+    private final java.util.LinkedHashMap<Long, Integer> threats = new java.util.LinkedHashMap<>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Long, Integer> eldest) { return size() > 64; }
+    };
+
+    /** Records a dive's Threat before anything is planned for its seed (its features are planned from it). */
+    public synchronized void threat(long seed, int threat) {
+        Integer was = threats.put(seed, com.ascensiondungeons.outbreak.Threat.clamp(threat));
+        if (was != null && was != com.ascensiondungeons.outbreak.Threat.clamp(threat)) featureCache.remove(seed);
+    }
+
+    /** A dive's Threat; 3 (chests as planned) for a seed no dive registered, such as a test's. */
+    public synchronized int threat(long seed) { return threats.getOrDefault(seed, 3); }
     private final Map<Long, java.util.List<com.ascensiondungeons.outbreak.SetPieces.Piece>> pieceCache = new HashMap<>();
 
     private com.ascensiondungeons.outbreak.PokemonFinds.Lists finds;
@@ -577,6 +591,15 @@ public final class AuthoredLayout {
             com.ascensiondungeons.outbreak.Attractions.Walls walls = (x, y, z) -> depthsRock(depths, x, y, z);
             attractionCache.put(seed, java.util.List.copyOf(com.ascensiondungeons.outbreak.Attractions.plan(deepOnly.isEmpty() ? rooms : deepOnly,
                     home == null ? "" : home.id, attractionCounts, seed, allTaken, floor, walls)));
+            // The dive's Threat moves each chest's rarity (Threat 0: nearly all Common, never Epic; Threat 7: mostly Epic). Seeded,
+            // so the chunk generator and the dive see the same chests.
+            int threat = threat(seed);
+            java.util.Random loot = new java.util.Random(seed ^ 0x5448524541544CL);
+            for (int i = 0; i < plan.size(); i++) {
+                var p = plan.get(i);
+                if (p.rarity() != null)
+                    plan.set(i, new com.ascensiondungeons.outbreak.FeaturePlanner.Placement(p.kind(), com.ascensiondungeons.outbreak.Threat.chest(p.rarity(), threat, loot), p.room(), p.cell()));
+            }
             cached = java.util.List.copyOf(plan);
             featureCache.put(seed, cached);
             return cached;

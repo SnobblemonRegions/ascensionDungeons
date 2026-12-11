@@ -24,6 +24,10 @@ final class AffixFx {
                boolean firstMove, java.util.Set<String> userTypes, int kos) { }
 
     private final Method effectsOf, caps, zoneTier;
+    /** AscensionLib's effectsAtThreat (a dungeon Pokemon rated as a threat_N enemy), or null on an older AscensionLib. */
+    private Method effectsAtThreat;
+    /** Each dive level's Threat (0-7): its enemies are rated at that band, and at 0 have no affixes. */
+    private static final Map<String, Integer> THREAT = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<UUID, List<Eff>> cache = new HashMap<>();
     private int[] ceilings = {100, 50, 50};
 
@@ -41,7 +45,10 @@ final class AffixFx {
         try {
             Class<?> fx = Class.forName("com.ascensionlib.AscensionCombatFx");
             Class<?> zones = Class.forName("com.ascensionlib.AscensionZones");
-            return new AffixFx(fx.getMethod("effectsOf", Object.class, int.class), fx.getMethod("caps"), zones.getMethod("zoneTier", String.class));
+            AffixFx out = new AffixFx(fx.getMethod("effectsOf", Object.class, int.class), fx.getMethod("caps"), zones.getMethod("zoneTier", String.class));
+            try { out.effectsAtThreat = fx.getMethod("effectsAtThreat", Object.class, int.class); }
+            catch (NoSuchMethodException older) { AscensionDungeonsLog.LOG.info("AscensionLib has no effectsAtThreat: dive enemies are rated by zone tier"); }
+            return out;
         } catch (ReflectiveOperationException | LinkageError e) {
             return null;
         }
@@ -56,8 +63,13 @@ final class AffixFx {
         return cache.computeIfAbsent(p.getUuid(), id -> {
             var out = new ArrayList<Eff>();
             try {
-                int tier = (int) zoneTier.invoke(null, level.dimension().location().toString());
-                for (Object line : (List<?>) effectsOf.invoke(null, p, Math.max(1, tier))) {
+                String dim = level.dimension().location().toString();
+                Integer threat = p.isPlayerOwned() ? null : THREAT.get(dim);
+                List<?> lines;
+                if (threat != null && threat <= 0) lines = List.of();                     // no threat: plain enemies
+                else if (threat != null && effectsAtThreat != null) lines = (List<?>) effectsAtThreat.invoke(null, p, threat);
+                else lines = (List<?>) effectsOf.invoke(null, p, Math.max(1, (int) zoneTier.invoke(null, dim)));
+                for (Object line : lines) {
                     String[] f = String.valueOf(line).split("\\|", -1);
                     out.add(new Eff(f[0], Integer.parseInt(f[1]), f.length > 2 ? f[2] : ""));
                 }
@@ -69,6 +81,11 @@ final class AffixFx {
     }
 
     void clear() { cache.clear(); }
+
+    /** A dive level's Threat, from the dive's start to its end ({@link #forget}). */
+    static void threat(ServerLevel level, int threat) { THREAT.put(level.dimension().location().toString(), threat); }
+
+    static void forget(ServerLevel level) { THREAT.remove(level.dimension().location().toString()); }
 
     /** Damage multiplier of the user's outgoing affixes against this hit (1.0 = none). */
     double outgoing(List<Eff> effects, Hit h) {

@@ -196,6 +196,7 @@ public final class AuthoredDirector implements ArenaDirector {
     /** One run's mutable mechanics state. */
     public final class Session implements OutbreakDive.Host {
         @Override public String difficulty() { String chosen = run().difficulty(); return chosen != null ? chosen : cfg.diveDifficulty; }
+        @Override public int threat() { int chosen = run().threat(); return chosen >= 0 ? chosen : cfg.diveThreat; }
 
         static final int COMPLETE_DELAY_DEFAULT = 45;
         /** The Outbreak dive for this run, or null when the dungeon is an ordinary one. */
@@ -645,11 +646,11 @@ public final class AuthoredDirector implements ArenaDirector {
                 int rolled = com.ascensiondungeons.run.SpawnTable.level(chosen, rng);
                 int extra = Math.max(0, partySizeAtStart - 1) * Jx.i(Jx.o(layout.data().pokemon, "scaling"), "perPlayer", 0) + Jx.i(def, "levelBonus", 0);
                 int authored = Math.min(100, rolled + extra);
-                // In a dive the pools are bands around the party's own Pokémon; elsewhere the authored levels stand.
+                // In a dive the pools are bands around the Threat's base level (30 + 10 per Threat); elsewhere the authored levels stand.
                 String pool = Jx.s(def, "pokemon", null);
-                if (dive != null && teamLevels().scales(pool) && dive.teamLevel() > 0) {
+                if (dive != null && teamLevels().scales(pool)) {
                     int[] span = poolSpan(pool);
-                    rolled = teamLevels().level(pool, rolled, span[0], span[1], dive.teamLevel());
+                    rolled = teamLevels().level(pool, rolled, span[0], span[1], dive.threatLevel());
                 }
                 int lvl = rolled + extra;
                 Mob pk = pokemon.spawn(level, chosen.species, Math.min(100, lvl), world(cell), rng.nextFloat() * 360f);

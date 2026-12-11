@@ -351,32 +351,37 @@ public final class DiveE2E {
                         && menu.getSlot(com.ascensiondungeons.mc.DiveMenu.PARTY).getItem().getHoverName().getString().equals("Diving alone");
             }
         }));
-        steps.add(new Step("the leader picks a difficulty in the picker: four buttons, Normal chosen at first, and Hard is written on every dungeon and warned about for a first dive", 60, new BooleanSupplier() {
-            int phase;
+        steps.add(new Step("the leader picks a Threat in the picker: eight buttons, one chosen at first, and Threat 5 is written on every dungeon and warned about for a first dive", 60, new BooleanSupplier() {
+            int phase, first = -1;
             @Override public boolean getAsBoolean() {
                 if (!(bot.containerMenu instanceof com.ascensiondungeons.mc.DiveMenu menu)) return false;
-                int base = com.ascensiondungeons.mc.DiveMenu.DIFFICULTY;
+                int base = com.ascensiondungeons.mc.DiveMenu.THREAT;
                 if (phase == 0) {
-                    String normal = menu.getSlot(base + 1).getItem().getHoverName().getString(), hard = menu.getSlot(base + 2).getItem().getHoverName().getString();
-                    AscensionDungeonsLog.LOG.info("DIVE-E2E difficulty buttons: {} | {} | {} | {}", menu.getSlot(base).getItem().getHoverName().getString(), normal, hard,
-                            menu.getSlot(base + 3).getItem().getHoverName().getString());
-                    if (!normal.equals("» Normal «") || !hard.equals("Hard")) throw new IllegalStateException("Normal should be chosen at first");
-                    menu.clicked(base + 2, 0, net.minecraft.world.inventory.ClickType.PICKUP, bot);
+                    List<String> names = new ArrayList<>();
+                    for (int t = 0; t <= 7; t++) {
+                        String n = menu.getSlot(base + t).getItem().getHoverName().getString();
+                        names.add(n);
+                        if (n.startsWith("» ")) { if (first >= 0) throw new IllegalStateException("two Threats chosen: " + names); first = t; }
+                    }
+                    AscensionDungeonsLog.LOG.info("DIVE-E2E Threat buttons: {}", names);
+                    if (first < 0 || !names.get(0).contains("No threat")) throw new IllegalStateException("no Threat chosen at first, or no Threat 0: " + names);
+                    menu.clicked(base + 5, 0, net.minecraft.world.inventory.ClickType.PICKUP, bot);
                     phase = 1;
                     return false;
                 }
                 if (phase == 1) {
                     String water = String.join(" ", lore(menu.getSlot(slotOf(menu, "The Drowned Reservoir")).getItem()));
-                    boolean hardShown = menu.getSlot(base + 2).getItem().getHoverName().getString().equals("» Hard «") && water.contains("Difficulty: Hard") && water.contains("first dive, on Hard");
-                    String hardLore = String.join(" ", lore(menu.getSlot(base + 2).getItem()));
-                    AscensionDungeonsLog.LOG.info("DIVE-E2E Hard chosen: water says {}; Hard says {}", water, hardLore);
-                    if (!hardShown || !hardLore.contains("pseudo-legendaries")) throw new IllegalStateException("Hard was not shown as chosen");
-                    menu.clicked(base + 1, 0, net.minecraft.world.inventory.ClickType.PICKUP, bot);    // back to Normal for this first dive
+                    String five = String.join(" ", lore(menu.getSlot(base + 5).getItem()));
+                    boolean shown = menu.getSlot(base + 5).getItem().getHoverName().getString().equals("» Threat 5 «") && water.contains("Threat 5")
+                            && water.contains("first dive, at Threat 5");
+                    AscensionDungeonsLog.LOG.info("DIVE-E2E Threat 5 chosen: water says {}; Threat 5 says {}", water, five);
+                    if (!shown || !five.contains("level 80") || !five.contains("pseudo-legendaries")) throw new IllegalStateException("Threat 5 was not shown as chosen");
+                    menu.clicked(base + 2, 0, net.minecraft.world.inventory.ClickType.PICKUP, bot);    // Threat 2 for this first dive
                     phase = 2;
                     return false;
                 }
-                return menu.getSlot(base + 1).getItem().getHoverName().getString().equals("» Normal «")
-                        && String.join(" ", lore(menu.getSlot(slotOf(menu, "The Drowned Reservoir")).getItem())).contains("Difficulty: Normal");
+                return menu.getSlot(base + 2).getItem().getHoverName().getString().equals("» Threat 2 «")
+                        && String.join(" ", lore(menu.getSlot(slotOf(menu, "The Drowned Reservoir")).getItem())).contains("Threat 2");
             }
         }));
         steps.add(new Step("picking a harder dungeon for a first dive warns once, takes nothing, and goes in on the second click", 60, new BooleanSupplier() {
@@ -839,7 +844,7 @@ public final class DiveE2E {
     private static void depthSteps(Supplier<RunManager> manager, String label) {
         addRun(manager, label, "water", "hard");
         steps.add(new Step(label + ": the run is on the difficulty it was asked for, and says so at the door", 40, () ->
-                dive().difficulty() == com.ascensiondungeons.outbreak.Tactics.Difficulty.HARD && heard("Difficulty: Hard")));
+                dive().difficulty() == com.ascensiondungeons.outbreak.Tactics.Difficulty.HARD && dive().threat() == 4 && heard("Threat 4")));
         steps.add(new Step(label + ": the Depths hold two nests, two Alphas in the deep band, and three hazard rooms, with each nest's heart built in the world", 40, () -> {
             List<String> lines = dive().pieceLines();
             AscensionDungeonsLog.LOG.info("DIVE-E2E set pieces: {}", lines);
@@ -1470,13 +1475,18 @@ public final class DiveE2E {
 
     private static void addRun(Supplier<RunManager> manager, String label, String type) { addRun(manager, label, type, null); }
 
+    /** An old difficulty name as the Threat with its tactics: casual 1, normal 2, hard 4, nightmare 6. */
+    private static int threatOf(String difficulty) {
+        return switch (difficulty) { case "casual" -> 1; case "hard" -> 4; case "nightmare" -> 6; default -> 2; };
+    }
+
     private static void addRun(Supplier<RunManager> manager, String label, String type, String difficulty) {
         steps.add(new Step(label + ": a " + type + " run is accepted" + (difficulty == null ? "" : " on " + difficulty), 40, new BooleanSupplier() {
             Run run;
             @Override public boolean getAsBoolean() {
                 if (run == null) {
                     opened.clear();
-                    var result = manager.get().request(Set.of(ID), type, difficulty);
+                    var result = difficulty == null ? manager.get().request(Set.of(ID), type) : manager.get().request(Set.of(ID), type, threatOf(difficulty));
                     if (!result.ok()) throw new IllegalStateException("request refused: " + result.error());
                     run = result.run();
                 }

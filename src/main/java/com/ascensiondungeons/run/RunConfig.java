@@ -66,6 +66,8 @@ public final class RunConfig {
      * focusing the hurt, falling back, boss charges). A per-run choice can replace this later.
      */
     public String diveDifficulty = "normal";
+    /** The Threat (0-7) of a dive whose leader chose none and for which AscensionLib has no advice. */
+    public int diveThreat = 2;
     /** How long a party invitation stands. */
     public int partyInviteSeconds = 60;
     public boolean authoredRealtimeBoss = false;
@@ -134,6 +136,7 @@ public final class RunConfig {
         combatTuning();                                          // throws on any out-of-range per-side setting
         if (!Double.isFinite(enemyMoveSpeedScale) || enemyMoveSpeedScale < 0.2 || enemyMoveSpeedScale > 2)
             throw new IllegalArgumentException("enemyMoveSpeedScale must be 0.2-2, was " + enemyMoveSpeedScale);
+        if (diveThreat < 0 || diveThreat > 7) throw new IllegalArgumentException("diveThreat must be 0-7, was " + diveThreat);
         if (enemyMoveGapTicks < 0 || enemyMoveGapTicks > 1200)
             throw new IllegalArgumentException("enemyMoveGapTicks must be 0-1200, was " + enemyMoveGapTicks);
         if (spawns == null) spawns = defaultSpawns();

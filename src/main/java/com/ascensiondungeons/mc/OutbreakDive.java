@@ -98,6 +98,8 @@ public final class OutbreakDive {
         double healthFactor();
         /** How hard this dive fights ({@link Tactics.Difficulty}); normal unless the server or the run says otherwise. */
         default String difficulty() { return "normal"; }
+        /** The dive's Threat, 0-7 ({@link com.ascensiondungeons.outbreak.Threat}): enemy levels, tactics and loot. */
+        default int threat() { return 2; }
         /** True when this creature's targeting is run by the real-time Pokémon combat, which asks {@link #chooseTarget}. */
         boolean combatManaged(Mob mob);
     }
@@ -221,6 +223,8 @@ public final class OutbreakDive {
     private int hazardPulses;
     // ---- tactics ----
     private final Tactics.Difficulty difficulty;
+    /** The dive's Threat, 0-7. */
+    private final int threat;
     private final Map<UUID, Boss> bosses = new HashMap<>();
     private int nextGroup = 1;
     private int retreats, summons, charges, chargeHits;
@@ -347,8 +351,10 @@ public final class OutbreakDive {
         this.tollPercent = Math.max(0, Math.min(100, Jx.i(p, "tollPercent", 35)));
         this.firstFree = Jx.b(p, "firstExtractionFree", true);
         this.firstSofter = Jx.b(Jx.o(cfg, "knockOut"), "firstKeepsHalf", true);
-        this.difficulty = Tactics.Difficulty.parse(host.difficulty(), Tactics.Difficulty.NORMAL);
-        this.baseTier = Math.max(1, Jx.i(host.layout().data().pokemon, "tier", 1));
+        // Threat (0-7) replaced the old difficulty choice: it sets the enemies' tactics, levels, rating and the loot.
+        this.threat = com.ascensiondungeons.outbreak.Threat.clamp(host.threat());
+        this.difficulty = com.ascensiondungeons.outbreak.Threat.tactics(threat);
+        this.baseTier = com.ascensiondungeons.outbreak.Threat.zoneTier(threat);   // a dungeon's authored tier no longer counts in a dive
         for (JsonElement e : Jx.a(cfg, "checkpoints")) checkpoints.add(e.getAsString());
         for (JsonElement e : Jx.a(cfg, "spells")) {
             JsonObject s = e.getAsJsonObject();
@@ -464,6 +470,7 @@ public final class OutbreakDive {
         if (clock == null) {
             clock = new OutbreakClock(params, now);
             startedAt = now;
+            AffixFx.threat(host.level(), threat);                // its enemies are rated at the Threat's AscensionLib band
             nextWaveAt = now + waveEvery;
         }
         for (ServerPlayer p : players) if (greeted.add(p.getUUID())) greet(p);
@@ -573,10 +580,15 @@ public final class OutbreakDive {
         return out;
     }
 
+    /** A Threat's colour in chat: green when there is none, through yellow and red, to purple at the top. */
+    static ChatFormatting threatColour(int threat) {
+        return threat <= 1 ? ChatFormatting.GREEN : threat <= 3 ? ChatFormatting.YELLOW : threat <= 5 ? ChatFormatting.RED : ChatFormatting.DARK_PURPLE;
+    }
+
     /** A player's opening words: the tutorial for someone new to dives, the short briefing for everyone else. */
     private void greet(ServerPlayer p) {
-        p.sendSystemMessage(Component.literal("Difficulty: " + difficulty.label()).withStyle(difficulty == Tactics.Difficulty.NIGHTMARE ? ChatFormatting.DARK_PURPLE
-                : difficulty == Tactics.Difficulty.HARD ? ChatFormatting.RED : difficulty == Tactics.Difficulty.CASUAL ? ChatFormatting.GREEN : ChatFormatting.YELLOW));
+        p.sendSystemMessage(Component.literal(com.ascensiondungeons.outbreak.Threat.label(threat) + ": enemies around level " + threatLevel()
+                + (threat == 0 ? ", poor loot" : "")).withStyle(threatColour(threat)));
         if (coach.coached(p)) {
             coach.notice(p, Onboarding.Lesson.WELCOME, now);
             coach.notice(p, Onboarding.Lesson.OUTBREAK, now);
@@ -919,6 +931,7 @@ public final class OutbreakDive {
     void close() {
         if (closed) return;
         closing = true;
+        AffixFx.forget(host.level());
         coach.close();
         for (Map.Entry<UUID, Run.Member> e : host.run().members().entrySet()) {
             if (settled.contains(e.getKey())) continue;
@@ -1704,18 +1717,18 @@ public final class OutbreakDive {
             find = pool.isEmpty() ? null : new PokemonFinds.Find(forced, pool.get(rng.nextInt(pool.size())),
                     forced == PokemonFinds.Tier.STANDARD ? lists.standardMin() : lists.levels().getOrDefault(forced, 10));
         } else {
-            find = PokemonFinds.roll(rng, source, f.rarity, difficulty, band, lists);
+            find = com.ascensiondungeons.outbreak.Threat.findsPokemon(threat) ? PokemonFinds.roll(rng, source, f.rarity, difficulty, band, lists) : null;
         }
         if (find == null) return List.of();
         String dungeon = host.layout().data().name == null ? host.layout().id() : host.layout().data().name;
         String bandName = AuthoredLayout.inDepths(room) ? DepthBands.name(host.layout().id(), band) : null;
-        var capsule = Capsules.make(find, PokemonFinds.floor(difficulty), tier(), player, new Capsules.Origin(dungeon, bandName, difficulty.label(), stage()));
+        var capsule = Capsules.make(find, PokemonFinds.floor(difficulty), tier(), player, new Capsules.Origin(dungeon, bandName, com.ascensiondungeons.outbreak.Threat.label(threat), stage()));
         String name = Capsules.read(capsule).getString("name");
         found.computeIfAbsent(player.getUUID(), k -> new ArrayList<>()).add(new String[] {name + " (" + find.tier().label(), Capsules.read(capsule).getUUID("id").toString()});
         // The big ones are news.
         String who = player.getGameProfile().getName();
         if (PokemonFinds.announcedToServer(find.tier())) {
-            Component c = Component.literal(who + " found a " + find.tier().label() + " " + name + " in " + dungeon + " on " + difficulty.label() + "!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+            Component c = Component.literal(who + " found a " + find.tier().label() + " " + name + " in " + dungeon + " at " + com.ascensiondungeons.outbreak.Threat.label(threat) + "!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
             for (ServerPlayer anyone : host.level().getServer().getPlayerList().getPlayers()) anyone.sendSystemMessage(c);
         } else if (PokemonFinds.announcedToParty(find.tier())) {
             host.say(who + " found a " + find.tier().label() + " " + name + "! Get it out safely.", ChatFormatting.LIGHT_PURPLE);
@@ -1746,7 +1759,7 @@ public final class OutbreakDive {
 
     /** Test aid: what tactics have done so far in this dive. */
     public String tacticsReport() {
-        return "difficulty=" + difficulty.label() + " retreats=" + retreats + " summons=" + summons + " charges=" + charges + " chargeHits=" + chargeHits;
+        return "threat=" + threat + " difficulty=" + difficulty.label() + " retreats=" + retreats + " summons=" + summons + " charges=" + charges + " chargeHits=" + chargeHits;
     }
 
     /** Test aid: a boss's phase (0 untouched, 1 called help, 2 enraged), or -1 when it is not a boss. */
@@ -1771,6 +1784,12 @@ public final class OutbreakDive {
     public boolean pressing(Mob mob) { Enemy en = enemies.get(mob.getUUID()); return en != null && en.pressing; }
 
     public Tactics.Difficulty difficulty() { return difficulty; }
+
+    /** The dive's Threat, 0-7. */
+    public int threat() { return threat; }
+
+    /** The enemies' base level at this dive's Threat (30 + 10 per Threat). */
+    public int threatLevel() { return com.ascensiondungeons.outbreak.Threat.baseLevel(threat); }
 
     // ---- the Depths' set pieces ------------------------------------------------------------------------------
 

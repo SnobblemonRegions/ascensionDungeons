@@ -38,7 +38,10 @@ public final class Readiness {
         public int strongest() { int best = 0; for (int l : levels) best = Math.max(best, l); return best; }
     }
 
-    public enum Concern { NO_POKEMON, ALL_FAINTED, INVENTORY_FULL, HIGH_TIER_FIRST_DIVE, HARD_FIRST_DIVE }
+    public enum Concern { NO_POKEMON, ALL_FAINTED, INVENTORY_FULL, HIGH_TIER_FIRST_DIVE, HARD_FIRST_DIVE, UNDERLEVELLED }
+
+    /** A strongest Pokémon this many levels under a Threat's base level is worth a word (never a refusal). */
+    public static final int UNDERLEVEL_MARGIN = 10;
 
     /** Fewer free slots than this and loot will not fit. */
     public static final int ROOM_WANTED = 6;
@@ -65,6 +68,26 @@ public final class Readiness {
         return new Verdict(List.copyOf(concerns), List.copyOf(lines));
     }
 
+    /**
+     * As above, at the Threat the leader chose (0-7). Enemy levels follow the Threat now, not the party, so a strongest Pokémon well
+     * under its level is worth a word; a first dive above Threat 3 too. Advice only: nothing is refused.
+     */
+    public static Verdict assess(Card card, Team team, boolean rookie, Card gentlest, int threat) {
+        Verdict v = assess0(card, team, rookie, gentlest);
+        List<Concern> concerns = new ArrayList<>(v.concerns());
+        List<String> lines = new ArrayList<>(v.lines());
+        int level = Threat.baseLevel(threat);
+        if (team.known() && team.levels().length > 0 && team.strongest() < level - UNDERLEVEL_MARGIN) {
+            concerns.add(Concern.UNDERLEVELLED);
+            lines.add("Your strongest Pokémon is level " + team.strongest() + ". At " + Threat.label(threat) + " enemies are around level " + level + ".");
+        }
+        if (rookie && Threat.clamp(threat) >= 4) {
+            concerns.add(Concern.HARD_FIRST_DIVE);
+            lines.add("This would be your first dive, at " + Threat.label(threat) + ". Enemies flank and focus the hurt, and bosses charge. Threat 1 or 2 is what a first dive is made for.");
+        }
+        return new Verdict(List.copyOf(concerns), List.copyOf(lines));
+    }
+
     private static Verdict assess0(Card card, Team team, boolean rookie, Card gentlest) {
         List<Concern> concerns = new ArrayList<>();
         List<String> lines = new ArrayList<>();
@@ -76,7 +99,7 @@ public final class Readiness {
                 concerns.add(Concern.ALL_FAINTED);
                 lines.add("All your Pokémon have fainted. Heal them before you go in.");
             }
-            // No level check: a dive's enemies follow the party's own Pokémon (TeamLevels), so no team is too weak to go in.
+            // The level check is the Threat's (see assess with a Threat): a dive's enemy levels come from the leader's choice.
         }
         if (team.freeSlots() < ROOM_WANTED) {
             concerns.add(Concern.INVENTORY_FULL);

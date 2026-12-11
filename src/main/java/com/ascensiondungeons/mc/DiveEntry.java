@@ -51,16 +51,45 @@ public final class DiveEntry {
     private final RunConfig cfg;
     private final PartyBook book;
     private List<Readiness.Card> cards;
-    /** The difficulty each leader has chosen in the picker; the server's default until they choose. */
-    private final java.util.Map<UUID, com.ascensiondungeons.outbreak.Tactics.Difficulty> chosen = new java.util.HashMap<>();
+    /** The Threat (0-7) each leader has chosen in the picker; AscensionLib's advice, else the server's default, until they choose. */
+    private final java.util.Map<UUID, Integer> chosen = new java.util.HashMap<>();
+
+    /** The Threat this leader's next dive will be at. */
+    public int threat(ServerPlayer leader) {
+        Integer t = chosen.get(leader.getUUID());
+        if (t != null) return t;
+        int advised = recommendedThreat(book.party(leader.getUUID()));
+        return advised >= 0 ? advised : com.ascensiondungeons.outbreak.Threat.clamp(cfg.diveThreat);
+    }
+
+    /** The leader picks the Threat for their party's next dive. */
+    public void chooseThreat(ServerPlayer leader, int threat) { chosen.put(leader.getUUID(), com.ascensiondungeons.outbreak.Threat.clamp(threat)); }
+
+    private static java.lang.reflect.Method recommended;
+    private static boolean recommendedLookedUp;
+
+    /**
+     * AscensionLib's advice for this party (AscensionEncounters.recommendedThreat, 1-6, from how rare their Pokémon are), or -1 when
+     * AscensionLib is absent or too old. Advice only: the leader can pick any Threat.
+     */
+    static int recommendedThreat(Set<UUID> party) {
+        try {
+            if (!recommendedLookedUp) {
+                recommendedLookedUp = true;
+                recommended = Class.forName("com.ascensionlib.AscensionEncounters").getMethod("recommendedThreat", java.util.Collection.class);
+            }
+            if (recommended == null || party.isEmpty()) return -1;
+            return com.ascensiondungeons.outbreak.Threat.clamp((int) recommended.invoke(null, party));
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            recommended = null;
+            return -1;
+        }
+    }
 
     /** The difficulty this leader's next dive will be at. */
     public com.ascensiondungeons.outbreak.Tactics.Difficulty difficulty(ServerPlayer leader) {
-        return chosen.getOrDefault(leader.getUUID(), com.ascensiondungeons.outbreak.Tactics.Difficulty.parse(cfg.diveDifficulty, com.ascensiondungeons.outbreak.Tactics.Difficulty.NORMAL));
+        return com.ascensiondungeons.outbreak.Threat.tactics(threat(leader));      // the tactics follow the Threat now
     }
-
-    /** The leader picks the difficulty for their party's next dive. */
-    public void choose(ServerPlayer leader, com.ascensiondungeons.outbreak.Tactics.Difficulty d) { chosen.put(leader.getUUID(), d); }
 
     public DiveEntry(MinecraftServer server, Supplier<RunManager> manager, RunConfig cfg) {
         this.server = server;
@@ -105,16 +134,16 @@ public final class DiveEntry {
     private boolean rookie(ServerPlayer p) { return !OnboardingStore.of(server).progress(p.getUUID()).graduated(); }
 
     /** The check at the door for one player and one dungeon. */
-    public Readiness.Verdict verdict(ServerPlayer p, Readiness.Card card) { return verdict(p, card, com.ascensiondungeons.outbreak.Tactics.Difficulty.NORMAL); }
+    public Readiness.Verdict verdict(ServerPlayer p, Readiness.Card card) { return verdict(p, card, threat(p)); }
 
     /** The check at the door at a difficulty. */
-    public Readiness.Verdict verdict(ServerPlayer p, Readiness.Card card, com.ascensiondungeons.outbreak.Tactics.Difficulty d) {
-        return Readiness.assess(card, team(p), rookie(p), Readiness.gentlest(cards()), d);
+    public Readiness.Verdict verdict(ServerPlayer p, Readiness.Card card, int threat) {
+        return Readiness.assess(card, team(p), rookie(p), Readiness.gentlest(cards()), threat);
     }
 
     /** Everything worth saying before this party goes into this dungeon: the leader's own concerns, then each guest's by name. */
     public List<String> concerns(ServerPlayer leader, Readiness.Card card) {
-        var d = difficulty(leader);
+        int d = threat(leader);
         List<String> out = new ArrayList<>(verdict(leader, card, d).lines());
         for (UUID id : book.party(leader.getUUID())) {
             if (id.equals(leader.getUUID())) continue;
@@ -136,7 +165,7 @@ public final class DiveEntry {
                     .withStyle(ChatFormatting.YELLOW));
             return;
         }
-        SimpleContainer box = new SimpleContainer(27);
+        SimpleContainer box = new SimpleContainer(DiveMenu.SIZE);
         fill(p, box, -1);
         DiveMenu[] opened = new DiveMenu[1];
         p.openMenu(new SimpleMenuProvider((id, inv, player) -> opened[0] = new DiveMenu(id, inv, box, slot -> clicked(p, opened[0], box, slot)), Component.literal("Choose a dungeon")));
@@ -158,49 +187,79 @@ public final class DiveEntry {
         lore.add("They join with /dive accept.");
         box.setItem(DiveMenu.PARTY, item(Items.PLAYER_HEAD, party.size() == 1 ? "Diving alone" : "Your party: " + party.size() + " players", ChatFormatting.AQUA, lore, ChatFormatting.GRAY, false));
         box.setItem(DiveMenu.GUIDE, item(Items.BOOK, "Dive guide", ChatFormatting.GOLD, List.of("How a dive works, lesson by lesson.", "Click to open, or use /dungeon guide."), ChatFormatting.GRAY, false));
-        // The leader's difficulty: four buttons, the chosen one shining.
-        var now = difficulty(p);
-        for (var d : com.ascensiondungeons.outbreak.Tactics.Difficulty.values()) {
-            List<String> about = new ArrayList<>(DIFFICULTY_LORE.get(d));
+        // The leader's Threat: a ladder of eight, 0 on the left to 7 on the right. The chosen one shines; AscensionLib's advice is a
+        // line in its tooltip, never a lock.
+        int now = threat(p), advised = recommendedThreat(party);
+        for (int t = com.ascensiondungeons.outbreak.Threat.MIN; t <= com.ascensiondungeons.outbreak.Threat.MAX; t++) {
+            List<String> about = new ArrayList<>(threatLore(t));
             about.add("");
-            about.add(d == now ? "Chosen for your party's next dive." : "Click to choose.");
-            ChatFormatting colour = switch (d) { case CASUAL -> ChatFormatting.GREEN; case NORMAL -> ChatFormatting.YELLOW; case HARD -> ChatFormatting.RED; case NIGHTMARE -> ChatFormatting.DARK_PURPLE; };
-            box.setItem(DiveMenu.DIFFICULTY + d.ordinal(), item(DIFFICULTY_ICONS[d.ordinal()], (d == now ? "» " : "") + d.label() + (d == now ? " «" : ""), colour, about, ChatFormatting.GRAY, d == now));
+            if (t == advised) about.add("Suggested for your team's Pokémon.");
+            about.add(t == now ? "Chosen for your party's next dive." : "Click to choose.");
+            String name = com.ascensiondungeons.outbreak.Threat.label(t);
+            box.setItem(DiveMenu.THREAT + t, item(THREAT_ICONS[t], t == now ? "» " + name + " «" : name, THREAT_COLOURS[t], about, ChatFormatting.GRAY, t == now));
         }
     }
 
-    private static final Item[] DIFFICULTY_ICONS = {Items.WOODEN_SWORD, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD};
+    /** A colour ramp a player reads as danger: lime (none) through yellow and red to purple and black (the top). */
+    private static final Item[] THREAT_ICONS = {Items.LIME_CONCRETE, Items.GREEN_CONCRETE, Items.YELLOW_CONCRETE, Items.ORANGE_CONCRETE,
+            Items.RED_CONCRETE, Items.MAGENTA_CONCRETE, Items.PURPLE_CONCRETE, Items.BLACK_CONCRETE};
+    private static final ChatFormatting[] THREAT_COLOURS = {ChatFormatting.GREEN, ChatFormatting.DARK_GREEN, ChatFormatting.YELLOW, ChatFormatting.GOLD,
+            ChatFormatting.RED, ChatFormatting.DARK_RED, ChatFormatting.LIGHT_PURPLE, ChatFormatting.DARK_PURPLE};
 
-    /** What each difficulty means, in the picker: how enemies fight, and what Pokémon its chests can hold. */
-    static final java.util.Map<com.ascensiondungeons.outbreak.Tactics.Difficulty, List<String>> DIFFICULTY_LORE = java.util.Map.of(
-            com.ascensiondungeons.outbreak.Tactics.Difficulty.CASUAL, List.of("At most two enemies on you at once.", "No flanking, no charges.",
-                    "Chests can rarely hold: standard Pokémon."),
-            com.ascensiondungeons.outbreak.Tactics.Difficulty.NORMAL, List.of("What a dive is made for: plain in the first rooms,", "sharper deeper down.",
-                    "Chests can rarely hold: standard Pokémon, starters.", "Found Pokémon are at least Uncommon."),
-            com.ascensiondungeons.outbreak.Tactics.Difficulty.HARD, List.of("Enemies flank, focus the hurt and fall back.", "Bosses charge more often.",
-                    "Chests can rarely hold: standard, starters,", "pseudo-legendaries. At least Rare."),
-            com.ascensiondungeons.outbreak.Tactics.Difficulty.NIGHTMARE, List.of("Everything Hard does, with more pressure", "and shorter warnings.",
-                    "Chests can rarely hold: standard, starters,", "pseudo-legendaries. At least Epic.", "In the Deep band only: legendary and mythical,", "very rarely."));
+    /** How enemies fight at each tactics profile, in a line. */
+    private static final java.util.Map<com.ascensiondungeons.outbreak.Tactics.Difficulty, String> TACTICS_LINE = java.util.Map.of(
+            com.ascensiondungeons.outbreak.Tactics.Difficulty.CASUAL, "They hold back: no flanking, no charges.",
+            com.ascensiondungeons.outbreak.Tactics.Difficulty.NORMAL, "They fight as a dive is made for.",
+            com.ascensiondungeons.outbreak.Tactics.Difficulty.HARD, "They flank, focus the hurt, fall back.",
+            com.ascensiondungeons.outbreak.Tactics.Difficulty.NIGHTMARE, "Relentless, with short warnings.");
 
-    /** What this player would meet: enemy levels follow their own team (TeamLevels), so the picker shows the levels for them. */
-    static List<String> levelLines(ServerPlayer p, Readiness.Card card) {
-        int team = teamInfo == null ? 0 : com.ascensiondungeons.outbreak.TeamLevels.teamLevel(teamInfo.levels(p));
-        if (team <= 0) return List.of("Enemies: matched to your team's level");
+    /** The enemies' Ascension rarity at each Threat (AscensionLib's threat bands). */
+    private static final String[] RARITY_LINE = {"Plain Pokémon, no Ascension rarity.", "Mostly Common, some Uncommon.",
+            "Mostly Uncommon, some Rare.", "Mostly Rare, some Epic.", "Mostly Epic, some Legendary.", "Mostly Legendary, some Mythic.",
+            "All Mythic.", "All Mythic, each with a Unique."};
+
+    /** The chests at each Threat. */
+    private static final String[] LOOT_LINE = {"Poor: almost all Common, never Epic.", "Meagre.", "Fair.", "Good.", "Rich.",
+            "Very rich.", "Lavish.", "The best: mostly Epic."};
+
+    /** What a Threat's chests can hold, by its tactics profile (the Pokémon-find tiers). */
+    private static final java.util.Map<com.ascensiondungeons.outbreak.Tactics.Difficulty, String> FINDS_LINE = java.util.Map.of(
+            com.ascensiondungeons.outbreak.Tactics.Difficulty.CASUAL, "Can rarely hold: standard Pokémon.",
+            com.ascensiondungeons.outbreak.Tactics.Difficulty.NORMAL, "Can rarely hold: standard, starters.",
+            com.ascensiondungeons.outbreak.Tactics.Difficulty.HARD, "Can rarely hold: up to pseudo-legendaries.",
+            com.ascensiondungeons.outbreak.Tactics.Difficulty.NIGHTMARE, "Can rarely hold: up to mythical (Deep).");
+
+    /** A Threat button's tooltip: enemy level, how they fight, their rarity, the loot and what chests can hold. */
+    static List<String> threatLore(int threat) {
+        var tactics = com.ascensiondungeons.outbreak.Threat.tactics(threat);
+        List<String> out = new ArrayList<>();
+        out.add("Enemies around level " + com.ascensiondungeons.outbreak.Threat.baseLevel(threat) + ".");
+        out.add(TACTICS_LINE.get(tactics));
+        out.add("Enemy rarity: " + RARITY_LINE[com.ascensiondungeons.outbreak.Threat.clamp(threat)]);
+        out.add("Loot: " + LOOT_LINE[com.ascensiondungeons.outbreak.Threat.clamp(threat)]);
+        out.add(com.ascensiondungeons.outbreak.Threat.findsPokemon(threat) ? "Chests " + FINDS_LINE.get(tactics).substring(0, 1).toLowerCase()
+                + FINDS_LINE.get(tactics).substring(1) : "No Pokémon in chests.");
+        return out;
+    }
+
+    /** What a party would meet in this dungeon at this Threat: the pools' levels laid over the Threat's base level. */
+    static List<String> levelLines(int threat, Readiness.Card card) {
+        int base = com.ascensiondungeons.outbreak.Threat.baseLevel(threat);
         var layout = com.ascensiondungeons.gen.authored.AuthoredLayout.get(card.id());
         var bands = com.ascensiondungeons.outbreak.TeamLevels.of(layout.outbreak() == null ? null
                 : com.ascensiondungeons.gen.authored.Jx.o(layout.outbreak(), "teamLevels"));
-        int[] low = bands.range("wild_low", team), mid = bands.range("wild_mid", team), boss = bands.range("boss", team);
-        return List.of("Enemies: level " + low[0] + " to " + mid[1] + " for your team (level " + team + ")",
-                "Gatekeeper: level " + boss[0] + " and up");
+        int[] low = bands.range("wild_low", base), mid = bands.range("wild_mid", base), boss = bands.range("boss", base);
+        return List.of("Enemies: level " + low[0] + " to " + mid[1], "Gatekeeper: level " + boss[0] + " and up");
     }
 
     private ItemStack dungeonItem(ServerPlayer p, Readiness.Card card, boolean recommended, boolean armed) {
         List<String> concerns = concerns(p, card);
         List<Component> lore = new ArrayList<>();
         lore.add(line(card.typeName() + " type, tier " + card.tier(), ChatFormatting.GRAY));
-        for (String l : levelLines(p, card)) lore.add(line(l, ChatFormatting.GRAY));
+        int threat = threat(p);
+        lore.add(line(com.ascensiondungeons.outbreak.Threat.label(threat), THREAT_COLOURS[threat]));
+        for (String l : levelLines(threat, card)) lore.add(line(l, ChatFormatting.GRAY));
         lore.add(line("Up to " + card.minutes() + " minutes", ChatFormatting.GRAY));
-        lore.add(line("Difficulty: " + difficulty(p).label(), ChatFormatting.GRAY));
         lore.add(Component.empty());
         if (recommended) lore.add(line("Recommended for your first dive", ChatFormatting.GREEN));
         if (concerns.isEmpty()) lore.add(line("You look ready.", ChatFormatting.GREEN));
@@ -260,11 +319,12 @@ public final class DiveEntry {
             server.execute(() -> { p.closeContainer(); GuideMenu.open(p, OnboardingStore.of(server).progress(p.getUUID()), 35); });
             return;
         }
-        if (slot >= DiveMenu.DIFFICULTY && slot < DiveMenu.DIFFICULTY + 4) {
-            var d = com.ascensiondungeons.outbreak.Tactics.Difficulty.values()[slot - DiveMenu.DIFFICULTY];
-            choose(p, d);
+        if (slot >= DiveMenu.THREAT && slot <= DiveMenu.THREAT + com.ascensiondungeons.outbreak.Threat.MAX) {
+            int t = slot - DiveMenu.THREAT;
+            chooseThreat(p, t);
             menu.armed = -1;
-            p.displayClientMessage(Component.literal("Difficulty for your party's next dive: " + d.label()).withStyle(ChatFormatting.GOLD), true);
+            p.displayClientMessage(Component.literal(com.ascensiondungeons.outbreak.Threat.label(t) + " for your party's next dive: enemies around level "
+                    + com.ascensiondungeons.outbreak.Threat.baseLevel(t)).withStyle(THREAT_COLOURS[t]), true);
             fill(p, box, -1);
             menu.sendAllDataToRemote();
             return;
@@ -293,15 +353,16 @@ public final class DiveEntry {
         if (!book.leads(leader.getUUID())) return tell(leader, "Only your party's leader can start the dive.");
         Set<UUID> party = book.party(leader.getUUID());
         for (UUID id : party) if (server.getPlayerList().getPlayer(id) == null) return tell(leader, "A player in your party is offline. /dive party shows who; they can be dropped with /dive leave on their side, or start again with /dive leave.");
-        var difficulty = difficulty(leader);
-        StartResult result = m.request(party, card.id(), difficulty.name().toLowerCase(java.util.Locale.ROOT));
+        int threat = threat(leader);
+        String threatName = com.ascensiondungeons.outbreak.Threat.label(threat);
+        StartResult result = m.request(party, card.id(), threat);
         if (!result.ok()) return tell(leader, result.error());
         for (UUID id : party) {
             ServerPlayer member = server.getPlayerList().getPlayer(id);
             if (member != null) member.sendSystemMessage(Component.literal((party.size() == 1 ? "Entering " : leader.getGameProfile().getName() + " is taking the party into ") + card.name()
-                    + " (" + card.typeName() + ", tier " + card.tier() + ", " + difficulty.label() + "). Building it takes a moment.").withStyle(ChatFormatting.AQUA));
+                    + " (" + card.typeName() + ", " + threatName + "). Building it takes a moment.").withStyle(ChatFormatting.AQUA));
         }
-        AscensionDungeonsLog.LOG.info("[dive] {} started {} on {} for a party of {} (run {})", leader.getGameProfile().getName(), card.id(), difficulty.label(), party.size(), result.run().id());
+        AscensionDungeonsLog.LOG.info("[dive] {} started {} at {} for a party of {} (run {})", leader.getGameProfile().getName(), card.id(), threatName, party.size(), result.run().id());
         return null;
     }
 
