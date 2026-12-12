@@ -943,6 +943,7 @@ public final class AuthoredDirector implements ArenaDirector {
                 var maxHp = m.getAttribute(Attributes.MAX_HEALTH);
                 if (hp > 0 && maxHp != null) { maxHp.setBaseValue(hp); m.setHealth((float) hp); }
                 combat.empower(m, Jx.d(d, "damageMultiplier", 1.8));
+                m.addTag(AuthoredCombat.NO_TURNS);
                 if (Boolean.getBoolean("ascensiondungeons.debug")) AscensionDungeonsLog.LOG.info("Real-time boss {} hp {}/{}", m.getName().getString(), m.getHealth(), m.getMaxHealth());
             }
             // A Pokemon boss already has its own size; "pokemonScale" overrides the vanilla-sized "scale".

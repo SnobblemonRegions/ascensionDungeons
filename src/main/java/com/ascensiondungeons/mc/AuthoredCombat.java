@@ -47,6 +47,14 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     /** Ticks a dungeon Pokémon waits after any move before its next move (its plain hit keeps the action gap). 0 = no shared wait. */
     private final int enemyMoveGapTicks;
     private final Map<UUID, Long> nextEnemyMove = new HashMap<>();
+    /** Whose turn it is to strike each target: a crowd takes turns instead of all landing their moves together. */
+    private final com.ascensiondungeons.run.AttackTurns turns;
+    /** Ticks a turn outlasts the attacker's own pause, so one that keeps striking keeps its turn. */
+    private static final int TURN_SLACK = 10;
+    /** Tag on a boss: it waits for no turn and takes nobody's, though its strikes are spaced from the others' like any. */
+    static final String NO_TURNS = "ascensiondungeons_no_turns";
+    /** Keeps a player's Pokémon safe for a moment after it is sent out. */
+    private final com.ascensiondungeons.run.EntryGuard entryGuard;
     /** logCombatHits: every landed hit, killing blow and auto-target is logged. */
     private final boolean logHits;
     private final Map<UUID, UUID> loggedTarget = new HashMap<>();
@@ -106,10 +114,11 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
 
     /**
      * Care for the players' own Pokémon in a dive: how much of an enemy hit a level 1 one takes (rising to all of it at level 100), and
-     * how fast it heals once it has gone {@code regenCalmSeconds} unhurt with no enemy in sight.
+     * how fast it heals once it has gone {@code regenCalmSeconds} unhurt with no enemy in sight, and how long nothing hurts it after it
+     * is sent out.
      */
-    public record AllyCare(double lowLevelDamage, double regenPercentPerSecond, int regenCalmSeconds) {
-        public static final AllyCare OFF = new AllyCare(1.0, 0, 6);
+    public record AllyCare(double lowLevelDamage, double regenPercentPerSecond, int regenCalmSeconds, int entryGuardTicks) {
+        public static final AllyCare OFF = new AllyCare(1.0, 0, 6, 0);
     }
 
     private final AllyCare care;
@@ -127,16 +136,18 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     public void empower(Mob creature, double damageMultiplier) { empowered.put(creature.getUUID(), damageMultiplier); }
 
     public AuthoredCombat(int cooldownSeconds, double damageMultiplier, double moveBaseSeconds, double moveSecondsPerPower,
-                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale, int enemyMoveGapTicks, boolean logHits,
+                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale, int enemyMoveGapTicks, int enemyAttackersPerTarget, int enemyStrikeSpacingTicks, boolean logHits,
                           AllyCare care) {
         this.care = care == null ? AllyCare.OFF : care;
         if (affixes != null) affixes.refreshCaps();
         this.enemyMoveSpeedScale = enemyMoveSpeedScale;
         this.enemyMoveGapTicks = Math.max(0, enemyMoveGapTicks);
+        this.turns = new com.ascensiondungeons.run.AttackTurns(enemyAttackersPerTarget, enemyStrikeSpacingTicks);
         this.tuning = tuning == null ? com.ascensiondungeons.run.CombatTuning.defaults() : tuning;
         this.moveBaseSeconds = moveBaseSeconds;
         this.moveSecondsPerPower = moveSecondsPerPower;
         this.cooldownTicks = Math.max(0, cooldownSeconds) * 20;
+        this.entryGuard = new com.ascensiondungeons.run.EntryGuard(this.care.entryGuardTicks(), cooldownTicks);
         this.damageMultiplier = damageMultiplier;
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(this::allowDamage);
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, taken, blocked) -> markHurt(entity));
@@ -184,12 +195,19 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         return e.getName().getString();
     }
 
-    /** Players' Pokemon never drown. A lethal hit: Last Breath / Stubborn leave 1 HP once; otherwise a player's Pokemon faints instead of dying. */
+    /** Whether this is a player's Pokémon that was only just sent out. */
+    private boolean guarded(Entity e, long now) {
+        return e instanceof PokemonEntity pe && pe.getPokemon().isPlayerOwned()
+                && entryGuard.covers(pe.getPokemon().getUuid(), pe.getUUID(), pe.getBeamMode() != 0, now);
+    }
+
+    /** Players' Pokemon never drown, and nothing hurts one that was just sent out. A lethal hit: Last Breath / Stubborn leave 1 HP once; otherwise a player's Pokemon faints instead of dying. */
     private boolean allowDamage(LivingEntity entity, net.minecraft.world.damagesource.DamageSource source, float amount) {
         if (!(entity instanceof PokemonEntity pe) || !(pe.level() instanceof ServerLevel level) || !watched.contains(level)) return true;
         Pokemon p = pe.getPokemon();
         // Players' Pokemon wander into deep water on their own, with no easy way to steer them out.
         if (p.isPlayerOwned() && source.is(net.minecraft.tags.DamageTypeTags.IS_DROWNING)) return false;
+        if (!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY) && guarded(pe, level.getServer().getTickCount())) return false;
         boolean lethal = p.isPlayerOwned()
                 ? com.ascensiondungeons.run.PokemonDamage.downs(pe.getHealth(), amount, pe.getMaxHealth(), p.getMaxHealth())
                 : amount >= pe.getHealth();
@@ -254,6 +272,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
                 downedUntil.remove(p.getUuid());
             }
             prepare(ally, level);
+            guarded(ally, now);                                      // starts its guard, whether or not anything is near
             if (ally.isBattling()) continue;
             Mob target = null; double best = ALLY_SIGHT * ALLY_SIGHT;
             for (Mob h : hostiles) {
@@ -407,8 +426,28 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     /** One damaging action. Every hit goes through {@link #deal}, so affixes and Uniques cannot be skipped. */
     private record Strike(String name, String type, boolean physical, double power, double drain, boolean basic) { }
 
-    /** Picks and fires the best ready move that fits the range, or a recovery move when hurt; false when none is usable. */
-    private boolean useMove(PokemonEntity attacker, LivingEntity target, long now, double damage) {
+    /** Whether this attacker must wait for a turn, out of reach: enough other enemies are already on its target. */
+    private boolean mustWait(Mob attacker, LivingEntity target, long now) {
+        return enemy(attacker) && !attacker.getTags().contains(NO_TURNS) && !turns.open(target.getUUID(), attacker.getUUID(), now);
+    }
+
+    /** Whether an enemy must hold its strike for a moment, staying where it is: the target was just struck, or just sent out. */
+    private boolean mustHold(Mob attacker, LivingEntity target, long now) {
+        return enemy(attacker) && (turns.tooSoon(target.getUUID(), now) || guarded(target, now));
+    }
+
+    /** The attacker strikes: an ordinary enemy holds its turn on the target until just after its next action. */
+    private void takeTurn(Mob attacker, LivingEntity target, long now) {
+        if (!enemy(attacker)) return;
+        turns.struck(target.getUUID(), now);
+        if (!attacker.getTags().contains(NO_TURNS)) turns.take(target.getUUID(), attacker.getUUID(), now, gap(attacker) + TURN_SLACK);
+    }
+
+    /**
+     * Picks and fires the best ready move that fits the range, or a recovery move when hurt; false when none is usable. One that is
+     * {@code holding} its strike may only recover.
+     */
+    private boolean useMove(PokemonEntity attacker, LivingEntity target, long now, double damage, boolean holding) {
         if (now < nextHit.getOrDefault(attacker.getUUID(), 0L)) return false;
         boolean enemy = enemy(attacker);
         if (enemy && now < nextEnemyMove.getOrDefault(attacker.getUUID(), 0L)) return false;   // between moves: plain hits only
@@ -442,7 +481,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             heal(attacker, attacker.getMaxHealth() * 0.5, true);
             return true;
         }
-        if (best == null) return false;
+        if (best == null || holding) return false;
+        takeTurn(attacker, target, now);
         halt(attacker);
         String type = best.getType().getName().toLowerCase(java.util.Locale.ROOT);
         boolean physical = best.getDamageCategory().getName().equalsIgnoreCase("physical");
@@ -640,10 +680,21 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         mob.getNavigation().stop();
     }
 
+    private static final double WAIT_RADIUS = com.ascensiondungeons.outbreak.Tactics.HOLD_RADIUS;
+
+    /** The next step of a circle round the target, at the distance a waiting enemy holds. */
+    private static Vec3 circle(Mob mob, LivingEntity target) {
+        double[] at = com.ascensiondungeons.outbreak.Tactics.spacingPoint(mob.getX(), mob.getZ(), target.getX(), target.getZ(), WAIT_RADIUS,
+                (mob.getUUID().getLeastSignificantBits() & 1) == 0);
+        return new Vec3(at[0], target.getY(), at[1]);
+    }
+
     private void attack(Mob attacker, LivingEntity target, long now, double damage) {
         attacker.setTarget(target);
         attacker.getLookControl().setLookAt(target);
-        if (attacker instanceof PokemonEntity pe && useMove(pe, target, now, damage)) return;
+        boolean waiting = mustWait(attacker, target, now);
+        boolean holding = waiting || mustHold(attacker, target, now);
+        if (attacker instanceof PokemonEntity pe && useMove(pe, target, now, damage, holding)) return;
         // No move ready: the dungeon may want this one somewhere other than in the target's face (keeping range, waiting its turn,
         // flanking, falling back, winding up a charge).
         AuthoredBridges.Movement mover = movement;
@@ -651,14 +702,18 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             net.minecraft.world.phys.Vec3 to = null;
             try { to = mover.position(attacker, target, preferredRange(attacker)); }
             catch (RuntimeException e) { com.ascensiondungeons.AscensionDungeonsLog.LOG.error("Movement failed; closing in", e); }
+            // Waiting its turn, it circles out of reach instead of standing in the target's face.
+            if (waiting && (to == null || to.distanceToSqr(target.position()) < WAIT_RADIUS * WAIT_RADIUS * 0.7)) to = circle(attacker, target);
             if (to != null) { go(attacker, to, target, 1.2); return; }
         }
+        if (waiting) { go(attacker, circle(attacker, target), target, 1.2); return; }
         if (!attacker.getBoundingBox().inflate(1.2).intersects(target.getBoundingBox())) {
             drive(attacker, target, 1.2);
             return;
         }
-        if (now < nextHit.getOrDefault(attacker.getUUID(), 0L)) return;
+        if (holding || now < nextHit.getOrDefault(attacker.getUUID(), 0L)) return;
         nextHit.put(attacker.getUUID(), now + gap(attacker));
+        takeTurn(attacker, target, now);
         // The plain hit is a 40-power strike of the attacker's own type (a non-Pokemon mob: 60-power normal, no stab), so it takes the same affix path.
         String type = "normal";
         double power = 60;
@@ -709,6 +764,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         lastHurt.clear();
         nextHit.clear();
         nextEnemyMove.clear();
+        turns.clear();
+        entryGuard.clear();
         moveReady.clear();
         firstMoveDone.clear();
         firstHitTaken.clear();

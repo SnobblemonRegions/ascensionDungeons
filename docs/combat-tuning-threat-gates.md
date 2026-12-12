@@ -11,8 +11,17 @@ The server captures an immutable tuning snapshot when it constructs the real-tim
 | enemySwiftCapPercent | 25 | 0 through 200 |
 | enemyMinActionTicks | 50 | 8 through 200 |
 | enemyMoveGapTicks | 100 | 0 through 1200 (0 = off) |
+| enemyAttackersPerTarget | 2 | 0 through 20 (0 = no limit) |
+| enemyStrikeSpacingTicks | 20 | 0 through 100 (0 = off) |
+| allyEntryGuardTicks | 40 | 0 through 200 (0 = off) |
 
 enemyMoveGapTicks is one wait shared by all of an enemy's moves: after any move (recovery moves included) it uses no other move for that long, and only its plain hit comes at the enemyMinActionTicks pace. The per-move cooldowns alone could not slow an enemy down, since with four moves one was nearly always ready.
+
+enemyAttackersPerTarget is how many enemies may strike one target at a time, across waves and at any range. A strike holds a turn until just after that enemy's next action; the others circle and take a turn when one is free. Gatekeepers, Alphas and real-time arena bosses need no turn and take nobody's. The tactics profile's maxPressing still decides how many of a wave close in.
+
+enemyStrikeSpacingTicks is the shortest time between two enemy strikes (moves or plain hits, landed or missed) on one target, whoever makes them, bosses included. An enemy held back by it stays where it is. Telegraphed spells, boss charges and burn, poison and bleed ticks are not strikes and are not spaced.
+
+allyEntryGuardTicks is how long nothing hurts a player's Pokémon after it is sent out, counted from the end of Cobblemon's send-out animation; enemies hold their strikes at it meanwhile. A Pokémon sent out again within combatFaintSeconds of the start of its last guard gets none, so recalling it does not renew the guard.
 
 Per-side damage composes once with the existing global combatDamageMultiplier before native damage execution. Per-side cooldown scales apply to move and recovery-move reuse timers. Global action spacing still applies. Finite nonnegative shared damage/base cooldown values are required. Very long cooldowns saturate before they can wrap the action clock.
 

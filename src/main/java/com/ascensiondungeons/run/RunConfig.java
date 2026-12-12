@@ -96,6 +96,18 @@ public final class RunConfig {
      * Between moves it can still make its plain hit at the enemyMinActionTicks pace.
      */
     public int enemyMoveGapTicks = 100;
+    /**
+     * The most enemies that strike one target at a time, whichever wave they came in and however far their moves reach (0 to 20;
+     * 0 = no limit). The rest circle until a turn is free. Bosses never wait and take nobody's turn.
+     */
+    public int enemyAttackersPerTarget = 2;
+    /** The fewest ticks between two enemy strikes on one target, whoever makes them, bosses included (0 to 100; 0 = none). */
+    public int enemyStrikeSpacingTicks = 20;
+    /**
+     * Ticks a player's Pokémon cannot be hurt in a dive after it is sent out (0 to 200; 0 = off), counted from the end of the send-out
+     * animation. Sent out again within combatFaintSeconds of its last guard, it gets none.
+     */
+    public int allyEntryGuardTicks = 40;
     /** Logs every landed hit in a dive that involves a Pokémon (damage, health left), for balancing. Off by default: it is chatty. */
     public boolean logCombatHits = false;
     /**
@@ -148,6 +160,12 @@ public final class RunConfig {
         if (diveThreat < 0 || diveThreat > 7) throw new IllegalArgumentException("diveThreat must be 0-7, was " + diveThreat);
         if (enemyMoveGapTicks < 0 || enemyMoveGapTicks > 1200)
             throw new IllegalArgumentException("enemyMoveGapTicks must be 0-1200, was " + enemyMoveGapTicks);
+        if (enemyAttackersPerTarget < 0 || enemyAttackersPerTarget > 20)
+            throw new IllegalArgumentException("enemyAttackersPerTarget must be 0-20, was " + enemyAttackersPerTarget);
+        if (enemyStrikeSpacingTicks < 0 || enemyStrikeSpacingTicks > 100)
+            throw new IllegalArgumentException("enemyStrikeSpacingTicks must be 0-100, was " + enemyStrikeSpacingTicks);
+        if (allyEntryGuardTicks < 0 || allyEntryGuardTicks > 200)
+            throw new IllegalArgumentException("allyEntryGuardTicks must be 0-200, was " + allyEntryGuardTicks);
         if (!Double.isFinite(allyLowLevelDamage) || allyLowLevelDamage < 0.1 || allyLowLevelDamage > 1)
             throw new IllegalArgumentException("allyLowLevelDamage must be 0.1-1, was " + allyLowLevelDamage);
         if (!Double.isFinite(allyRegenPercentPerSecond) || allyRegenPercentPerSecond < 0 || allyRegenPercentPerSecond > 50)

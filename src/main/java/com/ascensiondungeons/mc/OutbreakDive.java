@@ -1458,6 +1458,7 @@ public final class OutbreakDive {
         Spell spell = pool.size() == 0 ? null : spells.get(pool.get(host.random().nextInt(pool.size())).getAsString());
         register(mob, Aggro.Style.HUNTER, true, spell);
         bosses.put(mob.getUUID(), new Boss(0));
+        mob.addTag(AuthoredCombat.NO_TURNS);
         gatekeeper = mob;
         AscensionDungeonsLog.LOG.info("[dive] run {} gatekeeper {} called at stage {}: health {} strength x{}", runId(), mob.getName().getString(), stage, mob.getMaxHealth(), strength);
         return true;
@@ -1903,6 +1904,7 @@ public final class OutbreakDive {
         Spell spell = pool.size() == 0 ? null : spells.get(pool.get(host.random().nextInt(pool.size())).getAsString());
         register(mob, Aggro.Style.GUARDIAN, true, spell);
         bosses.put(mob.getUUID(), new Boss(ps.piece.band()));
+        mob.addTag(AuthoredCombat.NO_TURNS);
         AscensionDungeonsLog.LOG.info("[dive] run {} alpha {} in {} (band {}): health x{}", runId(), mob.getName().getString(), ps.piece.room(), ps.piece.band(), String.format("%.1f", health));
         return mob;
     }
