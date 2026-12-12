@@ -184,10 +184,12 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         return e.getName().getString();
     }
 
-    /** A lethal hit: Last Breath / Stubborn leave 1 HP once; otherwise a player's Pokemon faints instead of dying. */
+    /** Players' Pokemon never drown. A lethal hit: Last Breath / Stubborn leave 1 HP once; otherwise a player's Pokemon faints instead of dying. */
     private boolean allowDamage(LivingEntity entity, net.minecraft.world.damagesource.DamageSource source, float amount) {
         if (!(entity instanceof PokemonEntity pe) || !(pe.level() instanceof ServerLevel level) || !watched.contains(level)) return true;
         Pokemon p = pe.getPokemon();
+        // Players' Pokemon wander into deep water on their own, with no easy way to steer them out.
+        if (p.isPlayerOwned() && source.is(net.minecraft.tags.DamageTypeTags.IS_DROWNING)) return false;
         boolean lethal = p.isPlayerOwned()
                 ? com.ascensiondungeons.run.PokemonDamage.downs(pe.getHealth(), amount, pe.getMaxHealth(), p.getMaxHealth())
                 : amount >= pe.getHealth();
