@@ -471,6 +471,7 @@ public final class OutbreakDive {
             clock = new OutbreakClock(params, now);
             startedAt = now;
             AffixFx.threat(host.level(), threat);                // its enemies are rated at the Threat's AscensionLib band
+            host.zoneTier(tier());                               // the world opened the zone at the dungeon's authored tier; a dive's is its Threat's
             nextWaveAt = now + waveEvery;
         }
         for (ServerPlayer p : players) if (greeted.add(p.getUUID())) greet(p);
