@@ -99,6 +99,15 @@ public final class RunConfig {
     /** Logs every landed hit in a dive that involves a Pokémon (damage, health left), for balancing. Off by default: it is chatty. */
     public boolean logCombatHits = false;
     /**
+     * How much of an enemy hit a level 1 player's Pokémon takes, rising in a straight line to all of it at level 100 (0.1 to 1; 1 = off).
+     * Dive enemies near a mid-level Pokémon's own level dropped it in a few hits; this softens that. A level 100 one is unchanged.
+     */
+    public double allyLowLevelDamage = 0.5;
+    /** Out of a fight, a player's Pokémon in a dive heals this share of its health each second (0 to 50; 0 = off). */
+    public double allyRegenPercentPerSecond = 4.0;
+    /** Seconds a player's Pokémon must go unhurt, with no enemy in sight, before it starts healing (1 to 120). */
+    public int allyRegenCalmSeconds = 6;
+    /**
      * Scales how fast the dungeon's Pokémon move (0.2 to 2; 1 is Cobblemon's own speed). Below 1 a player can outpace a charge, kite a
      * ranged attacker or reach cover; Cobblemon's walk speeds were made for the overworld, not for a chase in a corridor.
      */
@@ -139,6 +148,12 @@ public final class RunConfig {
         if (diveThreat < 0 || diveThreat > 7) throw new IllegalArgumentException("diveThreat must be 0-7, was " + diveThreat);
         if (enemyMoveGapTicks < 0 || enemyMoveGapTicks > 1200)
             throw new IllegalArgumentException("enemyMoveGapTicks must be 0-1200, was " + enemyMoveGapTicks);
+        if (!Double.isFinite(allyLowLevelDamage) || allyLowLevelDamage < 0.1 || allyLowLevelDamage > 1)
+            throw new IllegalArgumentException("allyLowLevelDamage must be 0.1-1, was " + allyLowLevelDamage);
+        if (!Double.isFinite(allyRegenPercentPerSecond) || allyRegenPercentPerSecond < 0 || allyRegenPercentPerSecond > 50)
+            throw new IllegalArgumentException("allyRegenPercentPerSecond must be 0-50, was " + allyRegenPercentPerSecond);
+        if (allyRegenCalmSeconds < 1 || allyRegenCalmSeconds > 120)
+            throw new IllegalArgumentException("allyRegenCalmSeconds must be 1-120, was " + allyRegenCalmSeconds);
         if (spawns == null) spawns = defaultSpawns();
         if (raidBosses == null) raidBosses = defaultRaidBosses();
     }

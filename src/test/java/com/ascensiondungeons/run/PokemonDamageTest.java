@@ -37,4 +37,40 @@ class PokemonDamageTest {
         assertEquals(top, PokemonDamage.hit(50, 80, 100, 100, false, 1, 7), 1e-9);
         assertEquals(top * 0.85, PokemonDamage.hit(50, 80, 100, 100, false, 1, 0), 1e-9);
     }
+
+    @Test
+    void lowerLevelPokemonTakeSmallerHitsAndLevelHundredIsUnchanged() {
+        assertEquals(1.0, PokemonDamage.defenderScale(100, 0.5), 1e-9);
+        assertEquals(0.5, PokemonDamage.defenderScale(1, 0.5), 1e-9);
+        assertEquals(0.67, PokemonDamage.defenderScale(35, 0.5), 0.01);
+        assertTrue(PokemonDamage.defenderScale(40, 0.5) > PokemonDamage.defenderScale(35, 0.5));
+        assertEquals(1.0, PokemonDamage.defenderScale(35, 1.0), 1e-9, "1.0 turns it off");
+        assertEquals(1.0, PokemonDamage.defenderScale(250, 0.5), 1e-9, "clamped");
+    }
+
+    @Test
+    void regenFillsAtItsRateAndStopsAtFull() {
+        assertEquals(new PokemonDamage.Healed(15, 0), PokemonDamage.regen(10, 0, 100, 5, 1));
+        assertEquals(new PokemonDamage.Healed(100, 0), PokemonDamage.regen(90, 0, 100, 5, 10));
+        assertEquals(new PokemonDamage.Healed(10, 0), PokemonDamage.regen(10, 0, 100, 0, 5), "0 turns it off");
+    }
+
+    @Test
+    void regenTakesTheSameTimeForSmallAndLargePokemon() {
+        for (int max : new int[] {11, 90, 98, 134, 417}) {
+            PokemonDamage.Healed h = new PokemonDamage.Healed(0, 0);
+            int steps = 0;
+            while (h.hp() < max && steps < 100) { h = PokemonDamage.regen(h.hp(), h.carry(), max, 4, 1); steps++; }
+            assertEquals(25, steps, 1, "seconds from empty to full with " + max + " HP at 4% a second");
+        }
+    }
+
+    @Test
+    void aSliverOfBarWorthNoRealHpIsAFaint() {
+        assertTrue(PokemonDamage.downs(13.0, 12.9, 23, 90), "0.1 of a 23 bar is 0 of 90 HP");
+        assertFalse(PokemonDamage.downs(13.0, 12.7, 23, 90), "0.3 of the bar is still 1 HP");
+        assertTrue(PokemonDamage.downs(5, 5, 23, 90));
+        assertTrue(PokemonDamage.downs(5, 80, 23, 90));
+        assertFalse(PokemonDamage.downs(23, 5, 23, 90));
+    }
 }

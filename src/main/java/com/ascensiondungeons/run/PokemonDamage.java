@@ -26,4 +26,37 @@ public final class PokemonDamage {
         double base = (2.0 * Math.max(1, level) / 5.0 + 2.0) * power * atk / def / 50.0 + 2.0;
         return Math.max(1.0, base * (stab ? 1.5 : 1.0) * eff * Math.max(0.85, Math.min(1.0, roll)));
     }
+
+    /**
+     * How much of an enemy hit a player's Pokémon takes, by its level: {@code atLevelOne} at level 1, rising in a straight line to all
+     * of it at level 100. A level 100 Pokémon is unchanged; a level 35 one takes about two thirds with the default 0.5.
+     */
+    public static double defenderScale(int level, double atLevelOne) {
+        double floor = Math.max(0, Math.min(1, atLevelOne));
+        double t = (Math.max(1, Math.min(100, level)) - 1) / 99.0;
+        return floor + (1 - floor) * t;
+    }
+
+    /**
+     * Whether a hit downs a player's Pokémon: it empties the health bar, or leaves less of it than one real HP. Cobblemon rounds real HP
+     * down, so a bar of 0.1 out of 23 is 0 of 90 HP: fainted for good, with the dive never told and no recovery started.
+     */
+    public static boolean downs(double health, double amount, double maxHealth, int maxHp) {
+        return amount >= health || (health - amount) * maxHp / maxHealth < 1;
+    }
+
+    /** Real HP after a step of healing, and the fraction of a point still owed to the next step. */
+    public record Healed(int hp, double carry) { }
+
+    /**
+     * A Pokémon's real HP after {@code seconds} of healing at {@code percentPerSecond} of its maximum, never above it. The fraction
+     * below a whole point is carried, not rounded: rounding up each step healed small Pokémon at twice the rate.
+     */
+    public static Healed regen(int hp, double carry, int max, double percentPerSecond, double seconds) {
+        if (hp >= max || percentPerSecond <= 0 || seconds <= 0) return new Healed(Math.min(hp, Math.max(0, max)), 0);
+        double exact = hp + carry + max * percentPerSecond / 100.0 * seconds;
+        if (exact >= max) return new Healed(max, 0);
+        int whole = (int) Math.floor(exact + 1e-9);
+        return new Healed(whole, Math.max(0, exact - whole));
+    }
 }

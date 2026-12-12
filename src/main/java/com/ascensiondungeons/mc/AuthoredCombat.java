@@ -104,11 +104,32 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         mob.getNavigation().moveTo(to.x, to.y, to.z, speed);
     }
 
+    /**
+     * Care for the players' own Pokémon in a dive: how much of an enemy hit a level 1 one takes (rising to all of it at level 100), and
+     * how fast it heals once it has gone {@code regenCalmSeconds} unhurt with no enemy in sight.
+     */
+    public record AllyCare(double lowLevelDamage, double regenPercentPerSecond, int regenCalmSeconds) {
+        public static final AllyCare OFF = new AllyCare(1.0, 0, 6);
+    }
+
+    private final AllyCare care;
+    /** When each player's Pokémon last healed, so it heals once a second however often the fight ticks. */
+    private final java.util.Map<UUID, Long> lastRegen = new java.util.HashMap<>();
+    /** The fraction of an HP each player's Pokémon is still owed by its healing. */
+    private final java.util.Map<UUID, Double> regenCarry = new java.util.HashMap<>();
+    /**
+     * When each player's Pokémon last took damage of any kind. Not vanilla's last-hurt-by-mob time: that skips poison and burns, and is
+     * stamped afresh when the attacker dies or is forgotten after 5 seconds, which nearly doubled the wait.
+     */
+    private final java.util.Map<UUID, Long> lastHurt = new java.util.HashMap<>();
+
     @Override
     public void empower(Mob creature, double damageMultiplier) { empowered.put(creature.getUUID(), damageMultiplier); }
 
     public AuthoredCombat(int cooldownSeconds, double damageMultiplier, double moveBaseSeconds, double moveSecondsPerPower,
-                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale, int enemyMoveGapTicks, boolean logHits) {
+                          com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale, int enemyMoveGapTicks, boolean logHits,
+                          AllyCare care) {
+        this.care = care == null ? AllyCare.OFF : care;
         if (affixes != null) affixes.refreshCaps();
         this.enemyMoveSpeedScale = enemyMoveSpeedScale;
         this.enemyMoveGapTicks = Math.max(0, enemyMoveGapTicks);
@@ -118,6 +139,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         this.cooldownTicks = Math.max(0, cooldownSeconds) * 20;
         this.damageMultiplier = damageMultiplier;
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(this::allowDamage);
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, taken, blocked) -> markHurt(entity));
         this.logHits = logHits;
         if (logHits) {
             ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, taken, blocked) -> logHit(entity, source.getEntity(), taken));
@@ -166,13 +188,17 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     private boolean allowDamage(LivingEntity entity, net.minecraft.world.damagesource.DamageSource source, float amount) {
         if (!(entity instanceof PokemonEntity pe) || !(pe.level() instanceof ServerLevel level) || !watched.contains(level)) return true;
         Pokemon p = pe.getPokemon();
-        if (amount < pe.getHealth()) return true;
+        boolean lethal = p.isPlayerOwned()
+                ? com.ascensiondungeons.run.PokemonDamage.downs(pe.getHealth(), amount, pe.getMaxHealth(), p.getMaxHealth())
+                : amount >= pe.getHealth();
+        if (!lethal) return true;
         if (affixes != null && survived.add(pe.getUUID())) {
             java.util.List<AffixFx.Eff> eff = affixes.of(p, level);
             boolean last = AffixFx.has(eff, "last_breath");
             int stubborn = AffixFx.percentOf(eff, "stubborn");
             if (last || (stubborn > 0 && pe.getRandom().nextInt(100) < stubborn)) {
                 pe.setHealth(1.0f);
+                markHurt(pe);                                        // the hit is cancelled, so AFTER_DAMAGE never sees it
                 level.sendParticles(net.minecraft.core.particles.ParticleTypes.TOTEM_OF_UNDYING, pe.getX(), pe.getY() + pe.getBbHeight() * 0.5, pe.getZ(), 20, 0.3, 0.4, 0.3, 0.3);
                 announce(level, pe, p.getDisplayName(false).getString() + " hung on with 1 HP!");
                 return false;
@@ -233,6 +259,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
                 double d = ally.distanceToSqr(h);
                 if (d < best) { best = d; target = h; }
             }
+            if (target == null) regen(ally, p, now);
             // With CobbleStrike, the players command their own Pokémon (move wheel, orders, its AI); the dive only drives enemies.
             if (target == null) continue;
             if (!com.ascensiondungeons.compat.CobbleStrikeDives.present()) { attack(ally, target, now, 2.0 + p.getLevel() * 0.15); continue; }
@@ -273,6 +300,32 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             if (target instanceof net.minecraft.world.entity.player.Player) lvl = playerDamageLevel(h, lvl);
             attack(h, target, now, 2.0 + lvl * 0.1);
         }
+    }
+
+    /** Starts a player's Pokémon's calm time over: it was just hurt in a dive. */
+    private void markHurt(LivingEntity entity) {
+        if (entity instanceof PokemonEntity pe && pe.level() instanceof ServerLevel level && watched.contains(level) && pe.getPokemon().isPlayerOwned())
+            lastHurt.put(pe.getPokemon().getUuid(), (long) level.getServer().getTickCount());
+    }
+
+    /**
+     * Heals a player's Pokémon between fights: once a second, after it has gone unhurt for the calm time, by the configured share of
+     * its real HP. Cobblemon redraws the bar from that HP, rounded up; setting the bar here too would count the rounding twice.
+     */
+    private void regen(PokemonEntity ally, Pokemon p, long now) {
+        int max = p.getMaxHealth();
+        // Right after a hit the bar can be ahead of the real HP: heal from whichever is lower (a sliver of bar is still 1 HP).
+        int hp = Math.min(p.getCurrentHealth(), Math.max(1, (int) (max * ally.getHealth() / ally.getMaxHealth() + 1e-4f)));
+        if (care.regenPercentPerSecond() <= 0 || hp <= 0 || hp >= max) return;
+        Long hurt = lastHurt.get(p.getUuid());
+        if (hurt != null && now - hurt < care.regenCalmSeconds() * 20L) return;
+        Long last = lastRegen.get(p.getUuid());
+        if (last != null && now - last < 20) return;
+        double seconds = last == null || now - last > 40 ? 1 : (now - last) / 20.0;
+        lastRegen.put(p.getUuid(), now);
+        var healed = com.ascensiondungeons.run.PokemonDamage.regen(hp, regenCarry.getOrDefault(p.getUuid(), 0.0), max, care.regenPercentPerSecond(), seconds);
+        regenCarry.put(p.getUuid(), healed.carry());
+        p.setCurrentHealth(healed.hp());
     }
 
     /** Tag prefix on an enemy whose level was matched to the party: the level its hits on players are reckoned at. */
@@ -485,7 +538,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             double def = s.physical() ? d.getDefence() : d.getSpecialDefence();
             // Times CobbleStrike's own scale, as it does for the players' hits (0.5 by default): a bar is not the Pokémon's real HP.
             raw = com.ascensiondungeons.run.PokemonDamage.hit(p.getLevel(), s.power(), atk, def, stab > 1, eff, 0.85 + attacker.getRandom().nextDouble() * 0.15)
-                    * com.ascensiondungeons.compat.CobbleStrikeDives.pokemonVsPokemonScale();
+                    * com.ascensiondungeons.compat.CobbleStrikeDives.pokemonVsPokemonScale()
+                    * com.ascensiondungeons.run.PokemonDamage.defenderScale(d.getLevel(), care.lowLevelDamage());
         }
         float dealt = (float) (tuning.damage(raw * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0), enemySide) + flat);
         Vec3 before = target.getDeltaMovement();
@@ -648,6 +702,9 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
         }
         touched.clear();
         downedUntil.clear();
+        lastRegen.clear();
+        regenCarry.clear();
+        lastHurt.clear();
         nextHit.clear();
         nextEnemyMove.clear();
         moveReady.clear();
