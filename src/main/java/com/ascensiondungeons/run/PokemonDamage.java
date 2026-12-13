@@ -50,6 +50,14 @@ public final class PokemonDamage {
         return capPercent >= 100 ? damage : Math.min(damage, maxHealth * capPercent / 100.0);
     }
 
+    /**
+     * A boss hit on a player, held so that it lands for at most {@code capPercent} of their full health. The game multiplies a
+     * creature's hit on a player after this ({@code difficultyFactor}: 1.5 on Hard), so the hit is held that much lower; 100 = not held.
+     */
+    public static double bossHitOnPlayer(double damage, double maxHealth, double capPercent, double difficultyFactor) {
+        return capped(damage, maxHealth / Math.max(1, difficultyFactor), capPercent);
+    }
+
     /** Real HP after a step of healing, and the fraction of a point still owed to the next step. */
     public record Healed(int hp, double carry) { }
 

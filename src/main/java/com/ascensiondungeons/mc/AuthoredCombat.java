@@ -115,13 +115,14 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     /**
      * Care for the players' own Pokémon in a dive: how much of an enemy hit a level 1 one takes (rising to all of it at level 100), and
      * how fast it heals once it has gone {@code regenCalmSeconds} unhurt with no enemy in sight, how long nothing hurts it after it is
-     * sent out, and the most one hit from an ordinary enemy takes, as a percent of its full health.
+     * sent out, and the most one hit from an ordinary enemy and from a boss takes, as a percent of its full health.
      */
-    public record AllyCare(double lowLevelDamage, double regenPercentPerSecond, int regenCalmSeconds, int entryGuardTicks, double hitCapPercent) {
-        public static final AllyCare OFF = new AllyCare(1.0, 0, 6, 0, 100);
+    public record AllyCare(double lowLevelDamage, double regenPercentPerSecond, int regenCalmSeconds, int entryGuardTicks, double hitCapPercent, double bossHitCapPercent) {
+        public static final AllyCare OFF = new AllyCare(1.0, 0, 6, 0, 100, 100);
     }
 
     private final AllyCare care;
+    private final double bossPlayerHitCapPercent;
     /** When each player's Pokémon last healed, so it heals once a second however often the fight ticks. */
     private final java.util.Map<UUID, Long> lastRegen = new java.util.HashMap<>();
     /** The fraction of an HP each player's Pokémon is still owed by its healing. */
@@ -135,9 +136,17 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     @Override
     public void empower(Mob creature, double damageMultiplier) { empowered.put(creature.getUUID(), damageMultiplier); }
 
+    @Override
+    public double bossHit(ServerPlayer player, double damage) {
+        // The game makes a creature's hit on a player half as hard again on Hard, after we hand it over.
+        double factor = player.level().getDifficulty() == net.minecraft.world.Difficulty.HARD ? 1.5 : 1.0;
+        return com.ascensiondungeons.run.PokemonDamage.bossHitOnPlayer(damage, player.getMaxHealth(), bossPlayerHitCapPercent, factor);
+    }
+
     public AuthoredCombat(int cooldownSeconds, double damageMultiplier, double moveBaseSeconds, double moveSecondsPerPower,
                           com.ascensiondungeons.run.CombatTuning tuning, double enemyMoveSpeedScale, int enemyMoveGapTicks, int enemyAttackersPerTarget, int enemyStrikeSpacingTicks, boolean logHits,
-                          AllyCare care) {
+                          AllyCare care, double bossPlayerHitCapPercent) {
+        this.bossPlayerHitCapPercent = bossPlayerHitCapPercent;
         this.care = care == null ? AllyCare.OFF : care;
         if (affixes != null) affixes.refreshCaps();
         this.enemyMoveSpeedScale = enemyMoveSpeedScale;
@@ -225,6 +234,9 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
             }
         }
         if (!p.isPlayerOwned()) return true;
+        // The hit is cancelled, so AFTER_DAMAGE never logs it, and these are the biggest hits there are.
+        if (logHits) com.ascensiondungeons.AscensionDungeonsLog.LOG.info("[hit] {} -> {}: fainted, hit for {} at health {}/{}", who(source.getEntity()), who(pe),
+                String.format("%.1f", amount), String.format("%.1f", pe.getHealth()), String.format("%.1f", pe.getMaxHealth()));
         faint(level, pe, p);
         return false;
     }
@@ -584,8 +596,10 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
                     * com.ascensiondungeons.run.PokemonDamage.defenderScale(d.getLevel(), care.lowLevelDamage());
         }
         float dealt = (float) (tuning.damage(raw * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0), enemySide) + flat);
-        if (enemySide && tp != null && tp.getPokemon().isPlayerOwned() && !attacker.getTags().contains(NO_TURNS))
-            dealt = (float) com.ascensiondungeons.run.PokemonDamage.capped(dealt, tp.getMaxHealth(), care.hitCapPercent());
+        boolean boss = attacker.getTags().contains(NO_TURNS);
+        if (enemySide && tp != null && tp.getPokemon().isPlayerOwned())
+            dealt = (float) com.ascensiondungeons.run.PokemonDamage.capped(dealt, tp.getMaxHealth(), boss ? care.bossHitCapPercent() : care.hitCapPercent());
+        if (enemySide && boss && target instanceof ServerPlayer sp) dealt = (float) bossHit(sp, dealt);
         Vec3 before = target.getDeltaMovement();
         boolean hurt = target.hurt(level.damageSources().mobAttack(attacker), dealt);
         // Enemy hits shove the player far less: keep only a fraction of the knockback the hit added (the rest was pure frustration in playtests).

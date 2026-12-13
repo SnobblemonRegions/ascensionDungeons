@@ -110,9 +110,16 @@ public final class RunConfig {
     public int allyEntryGuardTicks = 40;
     /**
      * The most one enemy hit takes from a player's Pokémon in a dive, as a percent of its full health (10 to 100; 100 = no cap), so a
-     * healthy one always outlasts the first hit. Bosses are not capped.
+     * healthy one always outlasts the first hit. Bosses have their own, {@link #bossAllyHitCapPercent}.
      */
     public double allyHitCapPercent = 50;
+    /** The same for one boss hit (a gatekeeper's, an Alpha's or a real-time arena boss's) on a player's Pokémon (10 to 100; 100 = no cap). */
+    public double bossAllyHitCapPercent = 75;
+    /**
+     * The most one boss hit (a gatekeeper's, an Alpha's or a real-time arena boss's) takes from a player, as a percent of their full
+     * health before armour (10 to 100; 100 = no cap). At 40 it takes at least three.
+     */
+    public double bossPlayerHitCapPercent = 40;
     /** Logs every landed hit in a dive that involves a Pokémon (damage, health left), for balancing. Off by default: it is chatty. */
     public boolean logCombatHits = false;
     /**
@@ -173,6 +180,10 @@ public final class RunConfig {
             throw new IllegalArgumentException("allyEntryGuardTicks must be 0-200, was " + allyEntryGuardTicks);
         if (!Double.isFinite(allyHitCapPercent) || allyHitCapPercent < 10 || allyHitCapPercent > 100)
             throw new IllegalArgumentException("allyHitCapPercent must be 10-100, was " + allyHitCapPercent);
+        if (!Double.isFinite(bossAllyHitCapPercent) || bossAllyHitCapPercent < 10 || bossAllyHitCapPercent > 100)
+            throw new IllegalArgumentException("bossAllyHitCapPercent must be 10-100, was " + bossAllyHitCapPercent);
+        if (!Double.isFinite(bossPlayerHitCapPercent) || bossPlayerHitCapPercent < 10 || bossPlayerHitCapPercent > 100)
+            throw new IllegalArgumentException("bossPlayerHitCapPercent must be 10-100, was " + bossPlayerHitCapPercent);
         if (!Double.isFinite(allyLowLevelDamage) || allyLowLevelDamage < 0.1 || allyLowLevelDamage > 1)
             throw new IllegalArgumentException("allyLowLevelDamage must be 0.1-1, was " + allyLowLevelDamage);
         if (!Double.isFinite(allyRegenPercentPerSecond) || allyRegenPercentPerSecond < 0 || allyRegenPercentPerSecond > 50)

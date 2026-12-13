@@ -92,6 +92,8 @@ public final class OutbreakDive {
         void zoneTier(int tier);
         /** Makes a real-time-combat creature hit harder. */
         void empower(Mob mob, double damageMultiplier);
+        /** A boss's hit on this player, held to the most one may take. */
+        default double bossHit(ServerPlayer player, double damage) { return damage; }
         /** Marks a creature as a dungeon enemy (a Pokémon becomes uncatchable and cannot be battled turn-based). */
         void hostile(Mob mob);
         /** How much tougher creatures are for this party's size. */
@@ -1133,10 +1135,12 @@ public final class OutbreakDive {
 
     /**
      * Once aggro has said an enemy will fight, which of the targets in sight it goes for: by distance, who hurts it and who is
-     * hurt, kept for a while once chosen. An enemy tied to a post (sentry, guardian) keeps what its post allows.
+     * hurt, kept for a while once chosen. An enemy tied to a post (sentry, guardian) keeps what its post allows; an Alpha chooses too,
+     * among those on its ground.
      */
     private int pickTarget(Enemy en, List<? extends LivingEntity> candidates, int aggroPick) {
-        if (en.style == Aggro.Style.SENTRY || en.style == Aggro.Style.GUARDIAN) return aggroPick;
+        boolean boss = bosses.containsKey(en.mob.getUUID()), posted = en.style == Aggro.Style.GUARDIAN;
+        if (en.style == Aggro.Style.SENTRY || (posted && !boss)) return aggroPick;
         Tactics.Profile p = profile(en.mob);
         List<Tactics.Candidate> cs = new ArrayList<>(candidates.size());
         int locked = -1;
@@ -1148,12 +1152,13 @@ public final class OutbreakDive {
         for (LivingEntity c : candidates)
             if (!(c instanceof net.minecraft.world.entity.player.Player) && c instanceof net.minecraft.world.entity.OwnableEntity o && o.getOwnerUUID() != null
                     && en.mob.distanceToSqr(c) < POKEMON_FIRST_RANGE * POKEMON_FIRST_RANGE) { pokemonNear = true; break; }
-        double trainerFactor = !pokemonNear ? 1.0 : en.style == Aggro.Style.HUNTER || en.style == Aggro.Style.AMBUSHER ? 1.5 * 1.5 : 3.0 * 3.0;
+        double trainerFactor = Tactics.trainerFactor(pokemonNear, en.style, boss), ground = Aggro.Ranges.DEFAULT.guardRadius();
         for (int i = 0; i < candidates.size(); i++) {
             LivingEntity c = candidates.get(i);
             double dist = en.mob.distanceToSqr(c);
             if (c instanceof net.minecraft.world.entity.player.Player) dist *= trainerFactor;
-            cs.add(new Tactics.Candidate(dist > sight * sight ? 1e9 : dist, c.getHealth() / Math.max(1f, c.getMaxHealth()), en.threat.of(c.getUUID(), now)));
+            boolean offGround = posted && c.position().distanceToSqr(en.anchor) > ground * ground;
+            cs.add(new Tactics.Candidate(dist > sight * sight || offGround ? 1e9 : dist, c.getHealth() / Math.max(1f, c.getMaxHealth()), en.threat.of(c.getUUID(), now)));
             if (c.getUUID().equals(en.locked)) locked = i;
         }
         int pick = Tactics.pick(cs, locked, now < en.lockUntil, p);
@@ -1635,7 +1640,7 @@ public final class OutbreakDive {
             if (!Tactics.onLine(pl.getX(), pl.getZ(), boss.chargeFrom.x, boss.chargeFrom.z, boss.chargeTo.x, boss.chargeTo.z, 1.3)) continue;
             lastSpell.put(pl.getUUID(), "a charge (" + mob.getName().getString() + ")");
             lastSpellAt.put(pl.getUUID(), now);
-            pl.hurt(host.level().damageSources().mobAttack(mob), (float) damage);
+            pl.hurt(host.level().damageSources().mobAttack(mob), (float) host.bossHit(pl, damage));
             pl.setDeltaMovement(dir.x * 1.2, 0.5, dir.z * 1.2);
             pl.hurtMarked = true;
             chargeHits++;

@@ -242,6 +242,7 @@ public final class AuthoredDirector implements ArenaDirector {
             if (ascension != null) ascension.settle(run.id(), "VICTORY", tier, arenaWins, bossDefeated, players);
         }
         @Override public void zoneTier(int tier) { if (ascension != null) ascension.openZone(level.dimension().location().toString(), tier); }
+        @Override public double bossHit(ServerPlayer player, double damage) { return combat == null ? damage : combat.bossHit(player, damage); }
         @Override public void empower(Mob mob, double damageMultiplier) { if (combat != null) combat.empower(mob, damageMultiplier); }
         @Override public void hostile(Mob mob) { if (pokemon != null) pokemon.hostile(mob); }
         /** Real-time Pokémon combat runs when the config asks for it, and always in an Outbreak dive (its enemies must fight). */

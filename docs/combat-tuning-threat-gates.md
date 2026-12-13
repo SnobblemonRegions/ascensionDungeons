@@ -15,6 +15,8 @@ The server captures an immutable tuning snapshot when it constructs the real-tim
 | enemyStrikeSpacingTicks | 20 | 0 through 100 (0 = off) |
 | allyEntryGuardTicks | 40 | 0 through 200 (0 = off) |
 | allyHitCapPercent | 50 | 10 through 100 (100 = off) |
+| bossAllyHitCapPercent | 75 | 10 through 100 (100 = off) |
+| bossPlayerHitCapPercent | 40 | 10 through 100 (100 = off) |
 
 enemyMoveGapTicks is one wait shared by all of an enemy's moves: after any move (recovery moves included) it uses no other move for that long, and only its plain hit comes at the enemyMinActionTicks pace. The per-move cooldowns alone could not slow an enemy down, since with four moves one was nearly always ready.
 
@@ -24,7 +26,9 @@ enemyStrikeSpacingTicks is the shortest time between two enemy strikes (moves or
 
 allyEntryGuardTicks is how long nothing hurts a player's Pokémon after it is sent out, counted from the end of Cobblemon's send-out animation; enemies hold their strikes at it meanwhile. A Pokémon sent out again within combatFaintSeconds of the start of its last guard gets none, so recalling it does not renew the guard.
 
-allyHitCapPercent is the most one enemy move or plain hit takes from a player's Pokémon, as a percent of its full health, after every multiplier (type chart, criticals, affixes, elite strength). Gatekeepers, Alphas and real-time arena bosses are not capped. Hits on players are unchanged.
+allyHitCapPercent is the most one enemy move or plain hit takes from a player's Pokémon, as a percent of its full health, after every multiplier (type chart, criticals, affixes, elite strength). Hits from gatekeepers, Alphas and real-time arena bosses are held to bossAllyHitCapPercent instead. Ordinary enemies' hits on players are unchanged.
+
+bossPlayerHitCapPercent is the most one hit from a gatekeeper, an Alpha or a real-time arena boss takes from a player, as a percent of their full health before armour, after every multiplier and the game's own Hard difficulty bonus. It covers moves, plain hits and the charge; telegraphed spells are weaker than the cap. Gatekeepers and Alphas also go for a player's Pokémon first, as ordinary enemies do: while one is within 12 blocks a trainer counts as three times as far away. An Alpha still only picks from whoever is on its own ground.
 
 Per-side damage composes once with the existing global combatDamageMultiplier before native damage execution. Per-side cooldown scales apply to move and recovery-move reuse timers. Global action spacing still applies. Finite nonnegative shared damage/base cooldown values are required. Very long cooldowns saturate before they can wrap the action clock.
 

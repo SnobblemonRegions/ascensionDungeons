@@ -129,6 +129,16 @@ public final class Tactics {
      */
     public record Candidate(double distSq, double health, double threat) {}
 
+    /**
+     * How much farther away a trainer counts as than they are, squared, when an enemy picks a target. Pokémon fight Pokémon: while one
+     * of the players' Pokémon is close a trainer counts three times as far. Hunters and ambushers dive the trainer more readily;
+     * bosses do not, since theirs are the hits a trainer can least afford.
+     */
+    public static double trainerFactor(boolean pokemonNear, Aggro.Style style, boolean boss) {
+        if (!pokemonNear) return 1.0;
+        return !boss && (style == Aggro.Style.HUNTER || style == Aggro.Style.AMBUSHER) ? 1.5 * 1.5 : 3.0 * 3.0;
+    }
+
     /** How attractive a target is: near is good, and with a sharper profile, the one hurting it and the one already hurt. */
     public static double score(Candidate c, Profile p) {
         double near = -Math.sqrt(c.distSq());

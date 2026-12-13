@@ -93,4 +93,38 @@ class PokemonDamageTest {
             assertThrows(IllegalArgumentException.class, cfg::validate, "accepted " + bad);
         }
     }
+
+    @Test
+    void aBossNeedsAtLeastThreeHitsToDropAPlayerOnAnyDifficulty() {
+        double cap = new RunConfig().bossPlayerHitCapPercent;
+        for (double health : new double[] {20, 40}) for (double difficulty : new double[] {1, 1.5}) {
+            double landed = PokemonDamage.bossHitOnPlayer(500, health, cap, difficulty) * difficulty;
+            assertTrue(landed * 2 < health && landed * 3 >= health, health + " x" + difficulty + " took " + landed);
+        }
+        assertEquals(4, PokemonDamage.bossHitOnPlayer(4, 40, cap, 1), "a small hit is unchanged");
+        assertEquals(500, PokemonDamage.bossHitOnPlayer(500, 40, 100, 1), "100 is no cap");
+    }
+
+    @Test
+    void aHealthyPokemonOutlastsABossHitButNotTwo() {
+        RunConfig cfg = new RunConfig();
+        assertTrue(cfg.bossAllyHitCapPercent > cfg.allyHitCapPercent, "a boss still hits harder than the rest");
+        double hit = PokemonDamage.capped(500, 40, cfg.bossAllyHitCapPercent);
+        assertFalse(PokemonDamage.downs(40, hit, 40, 201));
+        assertTrue(PokemonDamage.downs(40 - hit, hit, 40, 201));
+        for (double bad : new double[] {9, 101, Double.NaN}) {
+            RunConfig broken = new RunConfig();
+            broken.bossAllyHitCapPercent = bad;
+            assertThrows(IllegalArgumentException.class, broken::validate);
+        }
+    }
+
+    @Test
+    void theBossHitCapIsCheckedAtStartup() {
+        for (double bad : new double[] {9, 101, Double.NaN}) {
+            RunConfig cfg = new RunConfig();
+            cfg.bossPlayerHitCapPercent = bad;
+            assertThrows(IllegalArgumentException.class, cfg::validate);
+        }
+    }
 }
