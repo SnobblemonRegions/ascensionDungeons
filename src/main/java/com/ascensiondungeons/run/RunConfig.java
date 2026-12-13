@@ -108,6 +108,11 @@ public final class RunConfig {
      * animation. Sent out again within combatFaintSeconds of its last guard, it gets none.
      */
     public int allyEntryGuardTicks = 40;
+    /**
+     * The most one enemy hit takes from a player's Pokémon in a dive, as a percent of its full health (10 to 100; 100 = no cap), so a
+     * healthy one always outlasts the first hit. Bosses are not capped.
+     */
+    public double allyHitCapPercent = 50;
     /** Logs every landed hit in a dive that involves a Pokémon (damage, health left), for balancing. Off by default: it is chatty. */
     public boolean logCombatHits = false;
     /**
@@ -166,6 +171,8 @@ public final class RunConfig {
             throw new IllegalArgumentException("enemyStrikeSpacingTicks must be 0-100, was " + enemyStrikeSpacingTicks);
         if (allyEntryGuardTicks < 0 || allyEntryGuardTicks > 200)
             throw new IllegalArgumentException("allyEntryGuardTicks must be 0-200, was " + allyEntryGuardTicks);
+        if (!Double.isFinite(allyHitCapPercent) || allyHitCapPercent < 10 || allyHitCapPercent > 100)
+            throw new IllegalArgumentException("allyHitCapPercent must be 10-100, was " + allyHitCapPercent);
         if (!Double.isFinite(allyLowLevelDamage) || allyLowLevelDamage < 0.1 || allyLowLevelDamage > 1)
             throw new IllegalArgumentException("allyLowLevelDamage must be 0.1-1, was " + allyLowLevelDamage);
         if (!Double.isFinite(allyRegenPercentPerSecond) || allyRegenPercentPerSecond < 0 || allyRegenPercentPerSecond > 50)

@@ -51,7 +51,7 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
     private final com.ascensiondungeons.run.AttackTurns turns;
     /** Ticks a turn outlasts the attacker's own pause, so one that keeps striking keeps its turn. */
     private static final int TURN_SLACK = 10;
-    /** Tag on a boss: it waits for no turn and takes nobody's, though its strikes are spaced from the others' like any. */
+    /** Tag on a boss: it waits for no turn and takes nobody's, and its hits are not capped; its strikes are spaced like any. */
     static final String NO_TURNS = "ascensiondungeons_no_turns";
     /** Keeps a player's Pokémon safe for a moment after it is sent out. */
     private final com.ascensiondungeons.run.EntryGuard entryGuard;
@@ -114,11 +114,11 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
 
     /**
      * Care for the players' own Pokémon in a dive: how much of an enemy hit a level 1 one takes (rising to all of it at level 100), and
-     * how fast it heals once it has gone {@code regenCalmSeconds} unhurt with no enemy in sight, and how long nothing hurts it after it
-     * is sent out.
+     * how fast it heals once it has gone {@code regenCalmSeconds} unhurt with no enemy in sight, how long nothing hurts it after it is
+     * sent out, and the most one hit from an ordinary enemy takes, as a percent of its full health.
      */
-    public record AllyCare(double lowLevelDamage, double regenPercentPerSecond, int regenCalmSeconds, int entryGuardTicks) {
-        public static final AllyCare OFF = new AllyCare(1.0, 0, 6, 0);
+    public record AllyCare(double lowLevelDamage, double regenPercentPerSecond, int regenCalmSeconds, int entryGuardTicks, double hitCapPercent) {
+        public static final AllyCare OFF = new AllyCare(1.0, 0, 6, 0, 100);
     }
 
     private final AllyCare care;
@@ -584,6 +584,8 @@ public final class AuthoredCombat implements AuthoredBridges.Combat {
                     * com.ascensiondungeons.run.PokemonDamage.defenderScale(d.getLevel(), care.lowLevelDamage());
         }
         float dealt = (float) (tuning.damage(raw * affix * damageMultiplier * empowered.getOrDefault(attacker.getUUID(), 1.0), enemySide) + flat);
+        if (enemySide && tp != null && tp.getPokemon().isPlayerOwned() && !attacker.getTags().contains(NO_TURNS))
+            dealt = (float) com.ascensiondungeons.run.PokemonDamage.capped(dealt, tp.getMaxHealth(), care.hitCapPercent());
         Vec3 before = target.getDeltaMovement();
         boolean hurt = target.hurt(level.damageSources().mobAttack(attacker), dealt);
         // Enemy hits shove the player far less: keep only a fraction of the knockback the hit added (the rest was pure frustration in playtests).

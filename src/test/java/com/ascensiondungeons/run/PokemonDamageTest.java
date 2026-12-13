@@ -73,4 +73,24 @@ class PokemonDamageTest {
         assertTrue(PokemonDamage.downs(5, 80, 23, 90));
         assertFalse(PokemonDamage.downs(23, 5, 23, 90));
     }
+
+    @Test
+    void aHealthyPokemonOutlastsAnyOneCappedHitButNotTwo() {
+        for (int maxHp : new int[] {20, 89, 193, 400}) for (double bar : new double[] {20, 23, 25, 40}) {
+            double hit = PokemonDamage.capped(500, bar, new RunConfig().allyHitCapPercent);
+            assertFalse(PokemonDamage.downs(bar, hit, bar, maxHp));
+            assertTrue(PokemonDamage.downs(bar - hit, hit, bar, maxHp));
+        }
+        assertEquals(3, PokemonDamage.capped(3, 23, 50), "a small hit is unchanged");
+        assertEquals(500, PokemonDamage.capped(500, 23, 100), "100 is no cap");
+    }
+
+    @Test
+    void theHitCapIsCheckedAtStartup() {
+        for (double bad : new double[] {Double.NaN, 9, 101}) {
+            RunConfig cfg = new RunConfig();
+            cfg.allyHitCapPercent = bad;
+            assertThrows(IllegalArgumentException.class, cfg::validate, "accepted " + bad);
+        }
+    }
 }

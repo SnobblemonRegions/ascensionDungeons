@@ -45,6 +45,11 @@ public final class PokemonDamage {
         return amount >= health || (health - amount) * maxHp / maxHealth < 1;
     }
 
+    /** A hit held to {@code capPercent} of the defender's full health, so a healthy Pokémon outlasts any one hit; 100 = not held. */
+    public static double capped(double damage, double maxHealth, double capPercent) {
+        return capPercent >= 100 ? damage : Math.min(damage, maxHealth * capPercent / 100.0);
+    }
+
     /** Real HP after a step of healing, and the fraction of a point still owed to the next step. */
     public record Healed(int hp, double carry) { }
 
