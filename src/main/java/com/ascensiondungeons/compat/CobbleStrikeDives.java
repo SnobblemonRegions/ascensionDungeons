@@ -85,6 +85,42 @@ public final class CobbleStrikeDives {
                 .withStyle(net.minecraft.ChatFormatting.GRAY), true);
     }
 
+    /** CobbleStrike's own default for {@link #pokemonVsPokemonScale()}, used when its setting cannot be read. */
+    public static final double DEFAULT_PVP_SCALE = 0.5;
+    private static java.lang.reflect.Field fxCommon, fxCombat, fxScale;
+    private static boolean scaleLookedUp;
+
+    /**
+     * CobbleStrike's {@code pokemon_vs_pokemon_scale} (cobblestrike-common.toml): what it multiplies the games' formula by before a
+     * hit between Pokémon lands on a health bar. Dive enemies use it too, so both sides of a fight are reckoned alike. Read each
+     * time (its config can be reloaded); {@link #DEFAULT_PVP_SCALE} when CobbleStrike is absent or its internals have moved.
+     */
+    public static double pokemonVsPokemonScale() {
+        if (!present()) return DEFAULT_PVP_SCALE;
+        try {
+            if (!scaleLookedUp) {
+                scaleLookedUp = true;
+                fxCommon = Class.forName("com.cobblestrike.FxConfig").getField("COMMON");
+                fxCombat = fxCommon.getType().getField("combat");
+                fxScale = fxCombat.getType().getField("pokemonVsPokemonScale");
+            }
+            if (fxScale == null) return DEFAULT_PVP_SCALE;
+            Object value = fxScale.get(fxCombat.get(fxCommon.get(null)));
+            Object v = value.getClass().getMethod("get").invoke(value);
+            double d = v instanceof Number n ? n.doubleValue() : DEFAULT_PVP_SCALE;
+            return Double.isFinite(d) && d > 0 ? d : DEFAULT_PVP_SCALE;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            if (fxScale != null || !scaleWarned) {
+                scaleWarned = true;
+                AscensionDungeonsLog.LOG.warn("Could not read CobbleStrike's pokemon_vs_pokemon_scale; dive enemies use {}", DEFAULT_PVP_SCALE, e);
+            }
+            fxScale = null;
+            return DEFAULT_PVP_SCALE;
+        }
+    }
+
+    private static boolean scaleWarned;
+
     /** A player, or a Pokémon (any tamed creature) belonging to one. */
     public static boolean playersSide(Entity e) {
         if (e instanceof Player) return true;

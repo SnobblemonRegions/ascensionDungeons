@@ -92,12 +92,16 @@ public final class OutbreakDive {
         void zoneTier(int tier);
         /** Makes a real-time-combat creature hit harder. */
         void empower(Mob mob, double damageMultiplier);
+        /** A boss's hit on this player, held to the most one may take. */
+        default double bossHit(ServerPlayer player, double damage) { return damage; }
         /** Marks a creature as a dungeon enemy (a Pokémon becomes uncatchable and cannot be battled turn-based). */
         void hostile(Mob mob);
         /** How much tougher creatures are for this party's size. */
         double healthFactor();
         /** How hard this dive fights ({@link Tactics.Difficulty}); normal unless the server or the run says otherwise. */
         default String difficulty() { return "normal"; }
+        /** The dive's Threat, 0-7 ({@link com.ascensiondungeons.outbreak.Threat}): enemy levels, tactics and loot. */
+        default int threat() { return 2; }
         /** True when this creature's targeting is run by the real-time Pokémon combat, which asks {@link #chooseTarget}. */
         boolean combatManaged(Mob mob);
     }
@@ -221,6 +225,8 @@ public final class OutbreakDive {
     private int hazardPulses;
     // ---- tactics ----
     private final Tactics.Difficulty difficulty;
+    /** The dive's Threat, 0-7. */
+    private final int threat;
     private final Map<UUID, Boss> bosses = new HashMap<>();
     private int nextGroup = 1;
     private int retreats, summons, charges, chargeHits;
@@ -347,8 +353,10 @@ public final class OutbreakDive {
         this.tollPercent = Math.max(0, Math.min(100, Jx.i(p, "tollPercent", 35)));
         this.firstFree = Jx.b(p, "firstExtractionFree", true);
         this.firstSofter = Jx.b(Jx.o(cfg, "knockOut"), "firstKeepsHalf", true);
-        this.difficulty = Tactics.Difficulty.parse(host.difficulty(), Tactics.Difficulty.NORMAL);
-        this.baseTier = Math.max(1, Jx.i(host.layout().data().pokemon, "tier", 1));
+        // Threat (0-7) replaced the old difficulty choice: it sets the enemies' tactics, levels, rating and the loot.
+        this.threat = com.ascensiondungeons.outbreak.Threat.clamp(host.threat());
+        this.difficulty = com.ascensiondungeons.outbreak.Threat.tactics(threat);
+        this.baseTier = com.ascensiondungeons.outbreak.Threat.zoneTier(threat);   // a dungeon's authored tier no longer counts in a dive
         for (JsonElement e : Jx.a(cfg, "checkpoints")) checkpoints.add(e.getAsString());
         for (JsonElement e : Jx.a(cfg, "spells")) {
             JsonObject s = e.getAsJsonObject();
@@ -464,6 +472,8 @@ public final class OutbreakDive {
         if (clock == null) {
             clock = new OutbreakClock(params, now);
             startedAt = now;
+            AffixFx.threat(host.level(), threat);                // its enemies are rated at the Threat's AscensionLib band
+            host.zoneTier(tier());                               // the world opened the zone at the dungeon's authored tier; a dive's is its Threat's
             nextWaveAt = now + waveEvery;
         }
         for (ServerPlayer p : players) if (greeted.add(p.getUUID())) greet(p);
@@ -573,10 +583,15 @@ public final class OutbreakDive {
         return out;
     }
 
+    /** A Threat's colour in chat: green when there is none, through yellow and red, to purple at the top. */
+    static ChatFormatting threatColour(int threat) {
+        return threat <= 1 ? ChatFormatting.GREEN : threat <= 3 ? ChatFormatting.YELLOW : threat <= 5 ? ChatFormatting.RED : ChatFormatting.DARK_PURPLE;
+    }
+
     /** A player's opening words: the tutorial for someone new to dives, the short briefing for everyone else. */
     private void greet(ServerPlayer p) {
-        p.sendSystemMessage(Component.literal("Difficulty: " + difficulty.label()).withStyle(difficulty == Tactics.Difficulty.NIGHTMARE ? ChatFormatting.DARK_PURPLE
-                : difficulty == Tactics.Difficulty.HARD ? ChatFormatting.RED : difficulty == Tactics.Difficulty.CASUAL ? ChatFormatting.GREEN : ChatFormatting.YELLOW));
+        p.sendSystemMessage(Component.literal(com.ascensiondungeons.outbreak.Threat.label(threat) + ": enemies around level " + threatLevel()
+                + (threat == 0 ? ", poor loot" : "")).withStyle(threatColour(threat)));
         if (coach.coached(p)) {
             coach.notice(p, Onboarding.Lesson.WELCOME, now);
             coach.notice(p, Onboarding.Lesson.OUTBREAK, now);
@@ -919,6 +934,7 @@ public final class OutbreakDive {
     void close() {
         if (closed) return;
         closing = true;
+        AffixFx.forget(host.level());
         coach.close();
         for (Map.Entry<UUID, Run.Member> e : host.run().members().entrySet()) {
             if (settled.contains(e.getKey())) continue;
@@ -1119,10 +1135,12 @@ public final class OutbreakDive {
 
     /**
      * Once aggro has said an enemy will fight, which of the targets in sight it goes for: by distance, who hurts it and who is
-     * hurt, kept for a while once chosen. An enemy tied to a post (sentry, guardian) keeps what its post allows.
+     * hurt, kept for a while once chosen. An enemy tied to a post (sentry, guardian) keeps what its post allows; an Alpha chooses too,
+     * among those on its ground.
      */
     private int pickTarget(Enemy en, List<? extends LivingEntity> candidates, int aggroPick) {
-        if (en.style == Aggro.Style.SENTRY || en.style == Aggro.Style.GUARDIAN) return aggroPick;
+        boolean boss = bosses.containsKey(en.mob.getUUID()), posted = en.style == Aggro.Style.GUARDIAN;
+        if (en.style == Aggro.Style.SENTRY || (posted && !boss)) return aggroPick;
         Tactics.Profile p = profile(en.mob);
         List<Tactics.Candidate> cs = new ArrayList<>(candidates.size());
         int locked = -1;
@@ -1134,12 +1152,13 @@ public final class OutbreakDive {
         for (LivingEntity c : candidates)
             if (!(c instanceof net.minecraft.world.entity.player.Player) && c instanceof net.minecraft.world.entity.OwnableEntity o && o.getOwnerUUID() != null
                     && en.mob.distanceToSqr(c) < POKEMON_FIRST_RANGE * POKEMON_FIRST_RANGE) { pokemonNear = true; break; }
-        double trainerFactor = !pokemonNear ? 1.0 : en.style == Aggro.Style.HUNTER || en.style == Aggro.Style.AMBUSHER ? 1.5 * 1.5 : 3.0 * 3.0;
+        double trainerFactor = Tactics.trainerFactor(pokemonNear, en.style, boss), ground = Aggro.Ranges.DEFAULT.guardRadius();
         for (int i = 0; i < candidates.size(); i++) {
             LivingEntity c = candidates.get(i);
             double dist = en.mob.distanceToSqr(c);
             if (c instanceof net.minecraft.world.entity.player.Player) dist *= trainerFactor;
-            cs.add(new Tactics.Candidate(dist > sight * sight ? 1e9 : dist, c.getHealth() / Math.max(1f, c.getMaxHealth()), en.threat.of(c.getUUID(), now)));
+            boolean offGround = posted && c.position().distanceToSqr(en.anchor) > ground * ground;
+            cs.add(new Tactics.Candidate(dist > sight * sight || offGround ? 1e9 : dist, c.getHealth() / Math.max(1f, c.getMaxHealth()), en.threat.of(c.getUUID(), now)));
             if (c.getUUID().equals(en.locked)) locked = i;
         }
         int pick = Tactics.pick(cs, locked, now < en.lockUntil, p);
@@ -1444,6 +1463,7 @@ public final class OutbreakDive {
         Spell spell = pool.size() == 0 ? null : spells.get(pool.get(host.random().nextInt(pool.size())).getAsString());
         register(mob, Aggro.Style.HUNTER, true, spell);
         bosses.put(mob.getUUID(), new Boss(0));
+        mob.addTag(AuthoredCombat.NO_TURNS);
         gatekeeper = mob;
         AscensionDungeonsLog.LOG.info("[dive] run {} gatekeeper {} called at stage {}: health {} strength x{}", runId(), mob.getName().getString(), stage, mob.getMaxHealth(), strength);
         return true;
@@ -1620,7 +1640,7 @@ public final class OutbreakDive {
             if (!Tactics.onLine(pl.getX(), pl.getZ(), boss.chargeFrom.x, boss.chargeFrom.z, boss.chargeTo.x, boss.chargeTo.z, 1.3)) continue;
             lastSpell.put(pl.getUUID(), "a charge (" + mob.getName().getString() + ")");
             lastSpellAt.put(pl.getUUID(), now);
-            pl.hurt(host.level().damageSources().mobAttack(mob), (float) damage);
+            pl.hurt(host.level().damageSources().mobAttack(mob), (float) host.bossHit(pl, damage));
             pl.setDeltaMovement(dir.x * 1.2, 0.5, dir.z * 1.2);
             pl.hurtMarked = true;
             chargeHits++;
@@ -1704,18 +1724,18 @@ public final class OutbreakDive {
             find = pool.isEmpty() ? null : new PokemonFinds.Find(forced, pool.get(rng.nextInt(pool.size())),
                     forced == PokemonFinds.Tier.STANDARD ? lists.standardMin() : lists.levels().getOrDefault(forced, 10));
         } else {
-            find = PokemonFinds.roll(rng, source, f.rarity, difficulty, band, lists);
+            find = com.ascensiondungeons.outbreak.Threat.findsPokemon(threat) ? PokemonFinds.roll(rng, source, f.rarity, difficulty, band, lists) : null;
         }
         if (find == null) return List.of();
         String dungeon = host.layout().data().name == null ? host.layout().id() : host.layout().data().name;
         String bandName = AuthoredLayout.inDepths(room) ? DepthBands.name(host.layout().id(), band) : null;
-        var capsule = Capsules.make(find, PokemonFinds.floor(difficulty), tier(), player, new Capsules.Origin(dungeon, bandName, difficulty.label(), stage()));
+        var capsule = Capsules.make(find, PokemonFinds.floor(difficulty), tier(), player, new Capsules.Origin(dungeon, bandName, com.ascensiondungeons.outbreak.Threat.label(threat), stage()));
         String name = Capsules.read(capsule).getString("name");
         found.computeIfAbsent(player.getUUID(), k -> new ArrayList<>()).add(new String[] {name + " (" + find.tier().label(), Capsules.read(capsule).getUUID("id").toString()});
         // The big ones are news.
         String who = player.getGameProfile().getName();
         if (PokemonFinds.announcedToServer(find.tier())) {
-            Component c = Component.literal(who + " found a " + find.tier().label() + " " + name + " in " + dungeon + " on " + difficulty.label() + "!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+            Component c = Component.literal(who + " found a " + find.tier().label() + " " + name + " in " + dungeon + " at " + com.ascensiondungeons.outbreak.Threat.label(threat) + "!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
             for (ServerPlayer anyone : host.level().getServer().getPlayerList().getPlayers()) anyone.sendSystemMessage(c);
         } else if (PokemonFinds.announcedToParty(find.tier())) {
             host.say(who + " found a " + find.tier().label() + " " + name + "! Get it out safely.", ChatFormatting.LIGHT_PURPLE);
@@ -1746,7 +1766,7 @@ public final class OutbreakDive {
 
     /** Test aid: what tactics have done so far in this dive. */
     public String tacticsReport() {
-        return "difficulty=" + difficulty.label() + " retreats=" + retreats + " summons=" + summons + " charges=" + charges + " chargeHits=" + chargeHits;
+        return "threat=" + threat + " difficulty=" + difficulty.label() + " retreats=" + retreats + " summons=" + summons + " charges=" + charges + " chargeHits=" + chargeHits;
     }
 
     /** Test aid: a boss's phase (0 untouched, 1 called help, 2 enraged), or -1 when it is not a boss. */
@@ -1771,6 +1791,12 @@ public final class OutbreakDive {
     public boolean pressing(Mob mob) { Enemy en = enemies.get(mob.getUUID()); return en != null && en.pressing; }
 
     public Tactics.Difficulty difficulty() { return difficulty; }
+
+    /** The dive's Threat, 0-7. */
+    public int threat() { return threat; }
+
+    /** The enemies' base level at this dive's Threat (30 + 10 per Threat). */
+    public int threatLevel() { return com.ascensiondungeons.outbreak.Threat.baseLevel(threat); }
 
     // ---- the Depths' set pieces ------------------------------------------------------------------------------
 
@@ -1883,6 +1909,7 @@ public final class OutbreakDive {
         Spell spell = pool.size() == 0 ? null : spells.get(pool.get(host.random().nextInt(pool.size())).getAsString());
         register(mob, Aggro.Style.GUARDIAN, true, spell);
         bosses.put(mob.getUUID(), new Boss(ps.piece.band()));
+        mob.addTag(AuthoredCombat.NO_TURNS);
         AscensionDungeonsLog.LOG.info("[dive] run {} alpha {} in {} (band {}): health x{}", runId(), mob.getName().getString(), ps.piece.room(), ps.piece.band(), String.format("%.1f", health));
         return mob;
     }

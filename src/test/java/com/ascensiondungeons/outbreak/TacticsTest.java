@@ -164,4 +164,15 @@ class TacticsTest {
         assertTrue(NORMAL_DEEP.charges());
         assertTrue(NORMAL_DEEP.chargeWarning() >= 30, "a second and a half to read the line on Normal");
     }
+
+    @Test
+    void bossesGoForAPokemonBeforeItsTrainer() {
+        for (Aggro.Style style : new Aggro.Style[] {Aggro.Style.HUNTER, Aggro.Style.GUARDIAN}) {
+            double factor = Tactics.trainerFactor(true, style, true);
+            // The trainer stands closer (3 blocks) than the Pokemon (6): the boss still takes the Pokemon.
+            assertEquals(1, Tactics.pick(List.of(new Candidate(9 * factor, 1, 0), new Candidate(36, 1, 0)), -1, false, NORMAL_DEEP), style.name());
+            assertEquals(1.0, Tactics.trainerFactor(false, style, true), "no Pokemon near: the trainer is fair game");
+        }
+        assertTrue(Tactics.trainerFactor(true, Aggro.Style.HUNTER, false) < Tactics.trainerFactor(true, Aggro.Style.HUNTER, true), "ordinary hunters still dive the trainer");
+    }
 }

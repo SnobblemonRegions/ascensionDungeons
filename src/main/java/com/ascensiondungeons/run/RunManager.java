@@ -75,6 +75,13 @@ public final class RunManager {
         return r;
     }
 
+    /** A dive at the Threat (0-7) the party's leader chose. */
+    public StartResult request(Set<UUID> party, String dungeonType, int threat) {
+        StartResult r = request(party, dungeonType);
+        if (r.ok() && r.run() != null) r.run().threat(com.ascensiondungeons.outbreak.Threat.clamp(threat));
+        return r;
+    }
+
     /** A run of the given dungeon type ({@code null} for a district run). */
     public StartResult request(Set<UUID> party, String dungeonType) {
         if (party == null || party.isEmpty()) return StartResult.refused("A dungeon needs at least one player.");

@@ -222,6 +222,8 @@ public final class AuthoredLayout {
         if (d == null) {
             // A maze joined by a tunnel has a doorway in its near wall; a detached one is sealed.
             d = com.ascensiondungeons.gen.depths.Depths.generate(seed, depthsParams(), link().physical() ? link().halfWidth() : -1, depthsRooms);
+            // "fillLight": true under depths: extra light low over every floor (a dark set of blocks, or dim hand-built rooms).
+            if (Jx.b(Jx.o(outbreak, "depths"), "fillLight", false)) d.fillLight();
             depthsCache.put(seed, d);
             if (depthsCache.size() > 6) {                       // a handful of live runs at most
                 Long oldest = depthsCache.keySet().iterator().next();
@@ -365,6 +367,21 @@ public final class AuthoredLayout {
         return d.open(l[0], l[1], l[2]);
     }
 
+    /**
+     * Solid rock of the Depths at a schematic position, safe to carve: inside the maze's bounds, not open, not water, not a lamp, and
+     * not the tunnel, the stairway or the authored dungeon.
+     */
+    private boolean depthsRock(com.ascensiondungeons.gen.depths.Depths d, int x, int y, int z) {
+        com.ascensiondungeons.gen.depths.DepthsLink at = link();
+        if (d == null || at == null || at.override(x, y, z) != null) return false;
+        if (x >= 0 && y >= 0 && z >= 0 && x < schem.width() && y < schem.height() && z < schem.length()) return false;
+        int[] l = at.toLocal(x, y, z);
+        if (l[0] < 0 || l[1] < 0 || l[2] < 0 || l[0] >= d.sizeX() || l[1] >= com.ascensiondungeons.gen.depths.Depths.HEIGHT || l[2] >= d.sizeZ()) return false;
+        byte r = d.role(l[0], l[1], l[2]);
+        return r != com.ascensiondungeons.gen.depths.Depths.AIR && r != com.ascensiondungeons.gen.depths.Depths.LIGHT
+                && r != com.ascensiondungeons.gen.depths.Depths.WATER && r != com.ascensiondungeons.gen.depths.Depths.LAMP;
+    }
+
     /** Whether a creature can occupy this cell in this run: open air in the dungeon, the tunnel, the stairway or the Depths. */
     public boolean passable(long seed, int x, int y, int z) { return airAt(depths(seed), x, y, z); }
 
@@ -411,6 +428,20 @@ public final class AuthoredLayout {
     }
 
     private final Map<Long, java.util.List<com.ascensiondungeons.outbreak.FeaturePlanner.Placement>> featureCache = new HashMap<>();
+
+    /** Each live dive's Threat, by run seed: set before its level is generated, since chest rarities are planned from it. */
+    private final java.util.LinkedHashMap<Long, Integer> threats = new java.util.LinkedHashMap<>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Long, Integer> eldest) { return size() > 64; }
+    };
+
+    /** Records a dive's Threat before anything is planned for its seed (its features are planned from it). */
+    public synchronized void threat(long seed, int threat) {
+        Integer was = threats.put(seed, com.ascensiondungeons.outbreak.Threat.clamp(threat));
+        if (was != null && was != com.ascensiondungeons.outbreak.Threat.clamp(threat)) featureCache.remove(seed);
+    }
+
+    /** A dive's Threat; 3 (chests as planned) for a seed no dive registered, such as a test's. */
+    public synchronized int threat(long seed) { return threats.getOrDefault(seed, 3); }
     private final Map<Long, java.util.List<com.ascensiondungeons.outbreak.SetPieces.Piece>> pieceCache = new HashMap<>();
 
     private com.ascensiondungeons.outbreak.PokemonFinds.Lists finds;
@@ -556,8 +587,19 @@ public final class AuthoredLayout {
                 return here != null && here.id.equals(roomId) && airAt(depths, c[0], c[1], c[2]) && airAt(depths, c[0], c[1] + 1, c[2])
                         && !airAt(depths, c[0], c[1] - 1, c[2]) && !reserved(c, boxes, points);
             };
+            // The merchant's hideaway is carved into the Depths' own rock only: never the authored rooms, the tunnel or the stairway.
+            com.ascensiondungeons.outbreak.Attractions.Walls walls = (x, y, z) -> depthsRock(depths, x, y, z);
             attractionCache.put(seed, java.util.List.copyOf(com.ascensiondungeons.outbreak.Attractions.plan(deepOnly.isEmpty() ? rooms : deepOnly,
-                    home == null ? "" : home.id, attractionCounts, seed, allTaken, floor)));
+                    home == null ? "" : home.id, attractionCounts, seed, allTaken, floor, walls)));
+            // The dive's Threat moves each chest's rarity (Threat 0: nearly all Common, never Epic; Threat 7: mostly Epic). Seeded,
+            // so the chunk generator and the dive see the same chests.
+            int threat = threat(seed);
+            java.util.Random loot = new java.util.Random(seed ^ 0x5448524541544CL);
+            for (int i = 0; i < plan.size(); i++) {
+                var p = plan.get(i);
+                if (p.rarity() != null)
+                    plan.set(i, new com.ascensiondungeons.outbreak.FeaturePlanner.Placement(p.kind(), com.ascensiondungeons.outbreak.Threat.chest(p.rarity(), threat, loot), p.room(), p.cell()));
+            }
             cached = java.util.List.copyOf(plan);
             featureCache.put(seed, cached);
             return cached;

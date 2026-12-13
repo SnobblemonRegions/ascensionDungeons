@@ -60,6 +60,11 @@ public final class Run {
     /** The difficulty the party's leader chose for this run, or null for the server's default. */
     public String difficulty() { return difficulty; }
     void difficulty(String d) { this.difficulty = d; }
+
+    private int threat = -1;
+    /** The Threat (0-7) the party's leader chose for this dive, or -1 for the server's default ({@code diveThreat}). */
+    public int threat() { return threat; }
+    void threat(int t) { this.threat = t; }
     public Map<UUID, Member> members() { return membersView; }
     public long createdAt() { return createdAt; }
     public RunState state() { return state; }

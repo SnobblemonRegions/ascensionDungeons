@@ -66,6 +66,8 @@ public final class RunConfig {
      * focusing the hurt, falling back, boss charges). A per-run choice can replace this later.
      */
     public String diveDifficulty = "normal";
+    /** The Threat (0-7) of a dive whose leader chose none and for which AscensionLib has no advice. */
+    public int diveThreat = 2;
     /** How long a party invitation stands. */
     public int partyInviteSeconds = 60;
     public boolean authoredRealtimeBoss = false;
@@ -88,6 +90,47 @@ public final class RunConfig {
      * player's window to dodge, swap or strike back, so it is well above a partner's one second.
      */
     public int enemyMinActionTicks = 50;
+    /**
+     * The fewest ticks between two moves of a dungeon Pokémon, shared across all its moves (0 to 1200; 0 = off). Each move also has
+     * its own cooldown, but an enemy with four moves nearly always has one ready, so without this it used a move at every action.
+     * Between moves it can still make its plain hit at the enemyMinActionTicks pace.
+     */
+    public int enemyMoveGapTicks = 100;
+    /**
+     * The most enemies that strike one target at a time, whichever wave they came in and however far their moves reach (0 to 20;
+     * 0 = no limit). The rest circle until a turn is free. Bosses never wait and take nobody's turn.
+     */
+    public int enemyAttackersPerTarget = 2;
+    /** The fewest ticks between two enemy strikes on one target, whoever makes them, bosses included (0 to 100; 0 = none). */
+    public int enemyStrikeSpacingTicks = 20;
+    /**
+     * Ticks a player's Pokémon cannot be hurt in a dive after it is sent out (0 to 200; 0 = off), counted from the end of the send-out
+     * animation. Sent out again within combatFaintSeconds of its last guard, it gets none.
+     */
+    public int allyEntryGuardTicks = 40;
+    /**
+     * The most one enemy hit takes from a player's Pokémon in a dive, as a percent of its full health (10 to 100; 100 = no cap), so a
+     * healthy one always outlasts the first hit. Bosses have their own, {@link #bossAllyHitCapPercent}.
+     */
+    public double allyHitCapPercent = 50;
+    /** The same for one boss hit (a gatekeeper's, an Alpha's or a real-time arena boss's) on a player's Pokémon (10 to 100; 100 = no cap). */
+    public double bossAllyHitCapPercent = 75;
+    /**
+     * The most one boss hit (a gatekeeper's, an Alpha's or a real-time arena boss's) takes from a player, as a percent of their full
+     * health before armour (10 to 100; 100 = no cap). At 40 it takes at least three.
+     */
+    public double bossPlayerHitCapPercent = 40;
+    /** Logs every landed hit in a dive that involves a Pokémon (damage, health left), for balancing. Off by default: it is chatty. */
+    public boolean logCombatHits = false;
+    /**
+     * How much of an enemy hit a level 1 player's Pokémon takes, rising in a straight line to all of it at level 100 (0.1 to 1; 1 = off).
+     * Dive enemies near a mid-level Pokémon's own level dropped it in a few hits; this softens that. A level 100 one is unchanged.
+     */
+    public double allyLowLevelDamage = 0.5;
+    /** Out of a fight, a player's Pokémon in a dive heals this share of its health each second (0 to 50; 0 = off). */
+    public double allyRegenPercentPerSecond = 4.0;
+    /** Seconds a player's Pokémon must go unhurt, with no enemy in sight, before it starts healing (1 to 120). */
+    public int allyRegenCalmSeconds = 6;
     /**
      * Scales how fast the dungeon's Pokémon move (0.2 to 2; 1 is Cobblemon's own speed). Below 1 a player can outpace a charge, kite a
      * ranged attacker or reach cover; Cobblemon's walk speeds were made for the overworld, not for a chase in a corridor.
@@ -126,6 +169,27 @@ public final class RunConfig {
         combatTuning();                                          // throws on any out-of-range per-side setting
         if (!Double.isFinite(enemyMoveSpeedScale) || enemyMoveSpeedScale < 0.2 || enemyMoveSpeedScale > 2)
             throw new IllegalArgumentException("enemyMoveSpeedScale must be 0.2-2, was " + enemyMoveSpeedScale);
+        if (diveThreat < 0 || diveThreat > 7) throw new IllegalArgumentException("diveThreat must be 0-7, was " + diveThreat);
+        if (enemyMoveGapTicks < 0 || enemyMoveGapTicks > 1200)
+            throw new IllegalArgumentException("enemyMoveGapTicks must be 0-1200, was " + enemyMoveGapTicks);
+        if (enemyAttackersPerTarget < 0 || enemyAttackersPerTarget > 20)
+            throw new IllegalArgumentException("enemyAttackersPerTarget must be 0-20, was " + enemyAttackersPerTarget);
+        if (enemyStrikeSpacingTicks < 0 || enemyStrikeSpacingTicks > 100)
+            throw new IllegalArgumentException("enemyStrikeSpacingTicks must be 0-100, was " + enemyStrikeSpacingTicks);
+        if (allyEntryGuardTicks < 0 || allyEntryGuardTicks > 200)
+            throw new IllegalArgumentException("allyEntryGuardTicks must be 0-200, was " + allyEntryGuardTicks);
+        if (!Double.isFinite(allyHitCapPercent) || allyHitCapPercent < 10 || allyHitCapPercent > 100)
+            throw new IllegalArgumentException("allyHitCapPercent must be 10-100, was " + allyHitCapPercent);
+        if (!Double.isFinite(bossAllyHitCapPercent) || bossAllyHitCapPercent < 10 || bossAllyHitCapPercent > 100)
+            throw new IllegalArgumentException("bossAllyHitCapPercent must be 10-100, was " + bossAllyHitCapPercent);
+        if (!Double.isFinite(bossPlayerHitCapPercent) || bossPlayerHitCapPercent < 10 || bossPlayerHitCapPercent > 100)
+            throw new IllegalArgumentException("bossPlayerHitCapPercent must be 10-100, was " + bossPlayerHitCapPercent);
+        if (!Double.isFinite(allyLowLevelDamage) || allyLowLevelDamage < 0.1 || allyLowLevelDamage > 1)
+            throw new IllegalArgumentException("allyLowLevelDamage must be 0.1-1, was " + allyLowLevelDamage);
+        if (!Double.isFinite(allyRegenPercentPerSecond) || allyRegenPercentPerSecond < 0 || allyRegenPercentPerSecond > 50)
+            throw new IllegalArgumentException("allyRegenPercentPerSecond must be 0-50, was " + allyRegenPercentPerSecond);
+        if (allyRegenCalmSeconds < 1 || allyRegenCalmSeconds > 120)
+            throw new IllegalArgumentException("allyRegenCalmSeconds must be 1-120, was " + allyRegenCalmSeconds);
         if (spawns == null) spawns = defaultSpawns();
         if (raidBosses == null) raidBosses = defaultRaidBosses();
     }

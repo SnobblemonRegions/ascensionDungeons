@@ -196,6 +196,7 @@ public final class AuthoredDirector implements ArenaDirector {
     /** One run's mutable mechanics state. */
     public final class Session implements OutbreakDive.Host {
         @Override public String difficulty() { String chosen = run().difficulty(); return chosen != null ? chosen : cfg.diveDifficulty; }
+        @Override public int threat() { int chosen = run().threat(); return chosen >= 0 ? chosen : cfg.diveThreat; }
 
         static final int COMPLETE_DELAY_DEFAULT = 45;
         /** The Outbreak dive for this run, or null when the dungeon is an ordinary one. */
@@ -241,6 +242,7 @@ public final class AuthoredDirector implements ArenaDirector {
             if (ascension != null) ascension.settle(run.id(), "VICTORY", tier, arenaWins, bossDefeated, players);
         }
         @Override public void zoneTier(int tier) { if (ascension != null) ascension.openZone(level.dimension().location().toString(), tier); }
+        @Override public double bossHit(ServerPlayer player, double damage) { return combat == null ? damage : combat.bossHit(player, damage); }
         @Override public void empower(Mob mob, double damageMultiplier) { if (combat != null) combat.empower(mob, damageMultiplier); }
         @Override public void hostile(Mob mob) { if (pokemon != null) pokemon.hostile(mob); }
         /** Real-time Pokémon combat runs when the config asks for it, and always in an Outbreak dive (its enemies must fight). */
@@ -645,11 +647,11 @@ public final class AuthoredDirector implements ArenaDirector {
                 int rolled = com.ascensiondungeons.run.SpawnTable.level(chosen, rng);
                 int extra = Math.max(0, partySizeAtStart - 1) * Jx.i(Jx.o(layout.data().pokemon, "scaling"), "perPlayer", 0) + Jx.i(def, "levelBonus", 0);
                 int authored = Math.min(100, rolled + extra);
-                // In a dive the pools are bands around the party's own Pokémon; elsewhere the authored levels stand.
+                // In a dive the pools are bands around the Threat's base level (30 + 10 per Threat); elsewhere the authored levels stand.
                 String pool = Jx.s(def, "pokemon", null);
-                if (dive != null && teamLevels().scales(pool) && dive.teamLevel() > 0) {
+                if (dive != null && teamLevels().scales(pool)) {
                     int[] span = poolSpan(pool);
-                    rolled = teamLevels().level(pool, rolled, span[0], span[1], dive.teamLevel());
+                    rolled = teamLevels().level(pool, rolled, span[0], span[1], dive.threatLevel());
                 }
                 int lvl = rolled + extra;
                 Mob pk = pokemon.spawn(level, chosen.species, Math.min(100, lvl), world(cell), rng.nextFloat() * 360f);
@@ -942,6 +944,7 @@ public final class AuthoredDirector implements ArenaDirector {
                 var maxHp = m.getAttribute(Attributes.MAX_HEALTH);
                 if (hp > 0 && maxHp != null) { maxHp.setBaseValue(hp); m.setHealth((float) hp); }
                 combat.empower(m, Jx.d(d, "damageMultiplier", 1.8));
+                m.addTag(AuthoredCombat.NO_TURNS);
                 if (Boolean.getBoolean("ascensiondungeons.debug")) AscensionDungeonsLog.LOG.info("Real-time boss {} hp {}/{}", m.getName().getString(), m.getHealth(), m.getMaxHealth());
             }
             // A Pokemon boss already has its own size; "pokemonScale" overrides the vanilla-sized "scale".

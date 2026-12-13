@@ -86,4 +86,20 @@ class ReadinessTest {
         assertTrue(Readiness.assess(NORMAL, team(25), false, NORMAL, Tactics.Difficulty.NIGHTMARE).ready(), "a graduate picks freely");
         assertEquals(List.of(Concern.HIGH_TIER_FIRST_DIVE, Concern.HARD_FIRST_DIVE), Readiness.assess(WATER, team(40), true, NORMAL, Tactics.Difficulty.NIGHTMARE).concerns());
     }
+
+    @Test
+    void aTeamWellUnderTheThreatsLevelHearsAboutItAndIsNeverRefused() {
+        Readiness.Verdict low = Readiness.assess(NORMAL, team(40, 35), false, NORMAL, 4);   // Threat 4: around level 70
+        assertTrue(low.concerns().contains(Readiness.Concern.UNDERLEVELLED), low.lines().toString());
+        assertTrue(String.join(" ", low.lines()).contains("level 40") && String.join(" ", low.lines()).contains("around level 70"));
+        assertFalse(Readiness.assess(NORMAL, team(62), false, NORMAL, 4).concerns().contains(Readiness.Concern.UNDERLEVELLED), "within ten levels is fine");
+        assertFalse(Readiness.assess(NORMAL, team(100, 10, 10), false, NORMAL, 7).concerns().contains(Readiness.Concern.UNDERLEVELLED), "the strongest counts");
+    }
+
+    @Test
+    void aFirstDiveAboveThreatThreeIsWorthAWord() {
+        assertTrue(Readiness.assess(NORMAL, team(80), true, NORMAL, 4).concerns().contains(Readiness.Concern.HARD_FIRST_DIVE));
+        assertFalse(Readiness.assess(NORMAL, team(80), true, NORMAL, 3).concerns().contains(Readiness.Concern.HARD_FIRST_DIVE));
+        assertFalse(Readiness.assess(NORMAL, team(80), false, NORMAL, 7).concerns().contains(Readiness.Concern.HARD_FIRST_DIVE), "only a first dive");
+    }
 }

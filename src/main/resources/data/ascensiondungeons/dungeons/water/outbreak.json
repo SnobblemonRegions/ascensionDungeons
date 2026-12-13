@@ -93,7 +93,8 @@
     "gridH": 7,
     "cell": 24,
     "occupancy": 0.75,
-    "loops": 0.35
+    "loops": 0.35,
+    "fillLight": true
   },
   "attractions": {
     "_doc": "Things to do besides chests: a hidden merchant in some dives (merchantChance), a clam shrine that takes three of the pearls scattered round the Depths, and a flooded tank drained by turning its valves in the right order.",

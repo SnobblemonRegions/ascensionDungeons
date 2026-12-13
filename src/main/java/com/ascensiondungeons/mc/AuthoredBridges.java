@@ -38,6 +38,8 @@ public final class AuthoredBridges {
 
         /** Makes a creature hit harder (bosses). */
         void empower(Mob creature, double damageMultiplier);
+        /** A boss's hit on this player, held to the most one may take. */
+        double bossHit(net.minecraft.server.level.ServerPlayer player, double damage);
 
         /** Operator/test aid: sends the player's first party Pokemon out beside them. Returns a message. */
         String sendOut(ServerPlayer player);

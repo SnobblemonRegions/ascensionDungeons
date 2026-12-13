@@ -10,21 +10,23 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The dungeon picker: a plain three-row chest window, so no client mod is needed. Each dungeon is an item to hover over and
+ * The dungeon picker: a plain four-row chest window, so no client mod is needed. Each dungeon is an item to hover over and
  * click. Nothing in it can be taken: every click is answered here and nothing moves.
  */
 public final class DiveMenu extends ChestMenu {
+    /** Four rows: two of dungeons, the Threat ladder, then the party (left corner) and the guide (right corner). */
+    public static final int SIZE = 36, ROWS = 4;
     /** The party's item and the guide's, on the bottom row. */
-    public static final int PARTY = 22, GUIDE = 26;
-    /** The four difficulty buttons, Casual to Nightmare, on the bottom row. */
-    public static final int DIFFICULTY = 18;
+    public static final int PARTY = 27, GUIDE = 35;
+    /** The eight Threat buttons, 0 (left) to 7 (right), on the third row. */
+    public static final int THREAT = 18;
 
     private final IntConsumer onClick;
     /** The dungeon the player has been warned about and may confirm with a second click; -1 for none. */
     int armed = -1;
 
     DiveMenu(int id, Inventory inventory, Container shown, IntConsumer onClick) {
-        super(MenuType.GENERIC_9x3, id, inventory, shown, 3);
+        super(MenuType.GENERIC_9x4, id, inventory, shown, ROWS);
         this.onClick = onClick;
     }
 
@@ -32,7 +34,7 @@ public final class DiveMenu extends ChestMenu {
     public void clicked(int slot, int button, ClickType type, Player player) {
         // Never call super: that is what moves items. Put the client back in step with what the server holds.
         sendAllDataToRemote();
-        if (slot >= 0 && slot < 27 && (type == ClickType.PICKUP || type == ClickType.QUICK_MOVE)) onClick.accept(slot);
+        if (slot >= 0 && slot < SIZE && (type == ClickType.PICKUP || type == ClickType.QUICK_MOVE)) onClick.accept(slot);
     }
 
     @Override public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }

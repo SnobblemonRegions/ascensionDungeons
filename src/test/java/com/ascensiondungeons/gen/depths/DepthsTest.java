@@ -169,4 +169,35 @@ class DepthsTest {
         assertThrows(IllegalArgumentException.class, () -> new Depths.Params(7, 7, 24, 0, 0.3));
         assertThrows(IllegalArgumentException.class, () -> new Depths.Params(7, 7, 24, 0.7, 1.5));
     }
+
+    @Test
+    void fillLightHangsLightsLowOverEveryFloorWithoutTouchingWallsWaterOrStandingRoom() {
+        Depths d = Depths.generate(11, P);
+        int before = count(d, Depths.LIGHT);
+        byte[][][] was = snapshot(d);
+        int added = d.fillLight();
+        assertTrue(added > 100, "lights added: " + added);
+        assertEquals(before + added, count(d, Depths.LIGHT));
+        for (int x = 0; x < d.sizeX(); x++) for (int z = 0; z < d.sizeZ(); z++) for (int y = 0; y < Depths.HEIGHT; y++) {
+            if (was[x][y][z] == d.role(x, y, z)) continue;
+            assertEquals(Depths.AIR, was[x][y][z], "only open air becomes light");
+            assertEquals(Depths.LIGHT, d.role(x, y, z));
+            for (int k = 1; k <= Depths.FILL_HEIGHT - 1; k++) assertTrue(d.open(x, y - k, z), "open air under it");
+            byte floor = d.role(x, y - Depths.FILL_HEIGHT - 1, z);
+            assertTrue(floor != Depths.AIR && floor != Depths.LIGHT && floor != Depths.WATER, "it hangs over a floor");
+        }
+        assertEquals(0, d.fillLight(), "a second pass adds nothing where the first already hung one");
+    }
+
+    private static int count(Depths d, byte role) {
+        int n = 0;
+        for (int x = 0; x < d.sizeX(); x++) for (int z = 0; z < d.sizeZ(); z++) for (int y = 0; y < Depths.HEIGHT; y++) if (d.role(x, y, z) == role) n++;
+        return n;
+    }
+
+    private static byte[][][] snapshot(Depths d) {
+        byte[][][] out = new byte[d.sizeX()][Depths.HEIGHT][d.sizeZ()];
+        for (int x = 0; x < d.sizeX(); x++) for (int z = 0; z < d.sizeZ(); z++) for (int y = 0; y < Depths.HEIGHT; y++) out[x][y][z] = d.role(x, y, z);
+        return out;
+    }
 }
